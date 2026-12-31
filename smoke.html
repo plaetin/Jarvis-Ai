@@ -2,7 +2,7 @@
 <script>
 const frame=document.querySelector('iframe'), w=frame.contentWindow
 if(!["localhost","127.0.0.1"].includes(location.hostname))throw Error("Local tests only")
-frame.src="./jarvis/"
+frame.src="./Jarvis-Ai/"
 const tick=()=>new Promise(resolve=>setTimeout(resolve,45))
 const find=s=>w.document.querySelector(s)
 const click=s=>find(s).click()
@@ -11,8 +11,8 @@ frame.onload=async()=>{
  frame.onload=null
  try{
  check(!localStorage.getItem('jarvis.v1'),'Use a clean test origin')
- for(const width of [320,390,768,1440]){
-  frame.width=width
+ for(const width of [320,375,390,430,768,844,1440]){
+  frame.width=width;frame.height=width===844?390:844
   for(const route of ['home','assistant','image','video','app','agents','prompts','projects','notes','settings','more']){
    w.location.hash=route
    await tick()
@@ -24,6 +24,28 @@ frame.onload=async()=>{
   }
  }
  frame.width=390
+ click('nav a[href="#home"]');await tick()
+ for(const route of ['image','video','app']){
+  click('.tile[href="#'+route+'"]');await tick()
+  check(w.location.hash==='#'+route,'quick '+route)
+  click('nav a[href="#home"]');await tick()
+ }
+ click('.tile[data-new]')
+ const editor=find('dialog')
+ find('form input').value='   ';find('textarea').value='draft'
+ click('form .primary')
+ check(find('.error').innerText.includes('title'),'validation')
+ w.confirm=()=>false
+ click('[data-close]');check(editor.open,'discard protection')
+ frame.height=345;await tick()
+ find('textarea').focus();await tick()
+ check(editor.getBoundingClientRect().bottom<=345&&editor.scrollWidth<=editor.clientWidth,'small keyboard area')
+ w.confirm=()=>true;click('[data-close]')
+ frame.height=844
+ for(const tab of ['assistant','projects','prompts','more']){
+  click('nav a[href="#'+tab+'"]');await tick()
+  check(find('nav [aria-current]').hash==='#'+tab,'tab '+tab)
+ }
  for(const type of ['projects','prompts','notes']){
   click('main a[href="#'+type+'"]')
   await tick()
@@ -50,13 +72,29 @@ frame.onload=async()=>{
  w.confirm=()=>true
  click('[data-delete]')
  check(JSON.parse(localStorage.getItem('jarvis.v1')).items.length===2,'delete')
- click('#gear');await tick();click('#motion')
+ for(const type of ['prompts','projects']){
+  click('nav a[href="#'+type+'"]');await tick()
+  find('#filter').value='missing';find('#filter').dispatchEvent(new Event('input'))
+  check(find('#list').innerText.includes('No matches'),'filter')
+  find('#filter').value='';find('#filter').dispatchEvent(new Event('input'))
+  click('#list button');click('[data-delete]')
+  check(!find('#list button'),'delete '+type)
+ }
+ click('main [data-new]');find('form input').value='projects <test>';click('form .primary')
+ click('#gear');await tick();click('#motion');click('#privateView')
+ check(JSON.parse(localStorage.getItem('jarvis.v1')).privateView,'previews')
+ const manifest=await (await fetch('./Jarvis-Ai/manifest.webmanifest')).json()
+ check(manifest.display==='standalone'&&manifest.scope==='./'&&manifest.start_url==='./','manifest')
+ for(const i of manifest.icons){
+  const img=new Image();img.src='./Jarvis-Ai/'+i.src;await img.decode()
+  check(img.width+'x'+img.height===i.sizes,'icon size')
+ }
  check(!JSON.parse(localStorage.getItem('jarvis.v1')).motion,'motion')
  await w.navigator.serviceWorker.ready
  document.title="Caching"; const keys=await caches.keys()
  check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===9,'cached assets')
  document.title='ReadyOffline'; await new Promise(resolve=>setTimeout(resolve,4000))
- await new Promise(resolve=>{frame.onload=resolve;frame.src='./jarvis/?offline#projects'})
+ await new Promise(resolve=>{frame.onload=resolve;frame.src='./Jarvis-Ai/?offline#projects'})
  check(find('#list strong').innerText.includes('projects'),'persistence')
  document.title='PASS'
  }catch(e){document.title='FAIL '+e.message+' '+e.stack}
