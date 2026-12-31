@@ -1,0 +1,13 @@
+const prefix='jarvis-shell-'+self.registration.scope+'-'
+const cacheName=prefix+'v1'
+const files=['./','./index.html','./style.css','./app.js','./orb.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png']
+self.addEventListener('install',event=>{
+ event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)))
+})
+self.addEventListener('activate',event=>{
+ event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
+})
+self.addEventListener('fetch',event=>{
+ if(event.request.method!=='GET')return
+ event.respondWith(caches.open(cacheName).then(cache=>cache.match(event.request,{ignoreSearch:true})).then(hit=>hit||fetch(event.request)))
+})

@@ -1,0 +1,64 @@
+<title>Testing</title><iframe width="390" height="844"></iframe>
+<script>
+const frame=document.querySelector('iframe'), w=frame.contentWindow
+if(!["localhost","127.0.0.1"].includes(location.hostname))throw Error("Local tests only")
+frame.src="./jarvis/"
+const tick=()=>new Promise(resolve=>setTimeout(resolve,45))
+const find=s=>w.document.querySelector(s)
+const click=s=>find(s).click()
+const check=(value,label)=>{if(!value)throw Error(label)}
+frame.onload=async()=>{
+ frame.onload=null
+ try{
+ check(!localStorage.getItem('jarvis.v1'),'Use a clean test origin')
+ for(const width of [320,390,768,1440]){
+  frame.width=width
+  for(const route of ['home','assistant','image','video','app','agents','prompts','projects','notes','settings','more']){
+   w.location.hash=route
+   await tick()
+   check(find('main h1')&&w.document.documentElement.scrollWidth<=width,route+' width '+width)
+   if(['assistant','image','video','app','agents'].includes(route)){
+    check(find('.panel').innerText.includes('future AI'),'AI disclosure')
+    click('main [data-new]');check(find('dialog').open,'draft');click('[data-close]')
+   }
+  }
+ }
+ frame.width=390
+ for(const type of ['projects','prompts','notes']){
+  click('main a[href="#'+type+'"]')
+  await tick()
+  click('main [data-new]')
+  find('form input').value=type+' <test>'
+  find('textarea').value='draft'
+  click('form .primary')
+  check(find('#list strong').innerText===type+' <test>','save '+type)
+  click('#list button')
+  find('textarea').value='revision'
+  click('form .primary')
+  check(find('#list small').innerText.includes('revision'),'edit')
+  click('nav a[href="#more"]')
+  await tick()
+ }
+ click('nav a[href="#home"]')
+ await tick()
+ check(find('main strong').innerText.includes('projects'),'recent')
+ click('.command')
+ find('dialog input').value='revision'
+ find('dialog input').dispatchEvent(new Event('input'))
+ check(w.document.querySelectorAll('#results button').length===3,'search')
+ click('#results button')
+ w.confirm=()=>true
+ click('[data-delete]')
+ check(JSON.parse(localStorage.getItem('jarvis.v1')).items.length===2,'delete')
+ click('#gear');await tick();click('#motion')
+ check(!JSON.parse(localStorage.getItem('jarvis.v1')).motion,'motion')
+ await w.navigator.serviceWorker.ready
+ document.title="Caching"; const keys=await caches.keys()
+ check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===9,'cached assets')
+ document.title='ReadyOffline'; await new Promise(resolve=>setTimeout(resolve,4000))
+ await new Promise(resolve=>{frame.onload=resolve;frame.src='./jarvis/?offline#projects'})
+ check(find('#list strong').innerText.includes('projects'),'persistence')
+ document.title='PASS'
+ }catch(e){document.title='FAIL '+e.message+' '+e.stack}
+}
+</script>
