@@ -3,7 +3,7 @@
 const workerOrigin='https://jarvis-owner-chat.coltonrogers41.workers.dev'
 const chat=(()=>{
  const key='jarvis.chats.v1'
- let threads=[],active,draft='',token='',expires=0,pending=null,notice='',locked=false,expiry,preview=[],realtimeMessages=[]
+ let threads=[],active,draft='',token='',expires=0,pending=null,notice='',locked=false,expiry,realtimeMessages=[]
  try{
   threads=JSON.parse(localStorage.getItem(key)??'[]')
   if(!Array.isArray(threads)||!threads.every(t=>t&&typeof t.title==='string'&&Array.isArray(t.messages)&&t.messages.every(m=>m&&['assistant','user'].includes(m.role)&&typeof m.content==='string')))throw Error()
@@ -35,16 +35,16 @@ const chat=(()=>{
  }
  function view(){
   const busy=pending?'disabled':''
-  const demo=!online(), rt=core.isRealtime()
-  return `<section id="chat" aria-label="Conversation"><div class="chat-mode">${rt?'OpenAI Realtime · separately billed':demo?'Demo mode — no AI replies until connected':'Cloudflare AI · free-tier text'}</div>
+  const signedOut=!online(), rt=core.isRealtime()
+  return `<section id="chat" aria-label="Conversation"><div class="chat-mode">${rt?'OpenAI Realtime · separately billed':signedOut?'Connect to start chatting':'Cloudflare AI · free-tier text'}</div>
    ${rt?'':'<div class="actions"><button class="secondary" data-chat="new" '+busy+'>New conversation</button><button class="secondary" data-chat="history" '+busy+'>History</button></div>'}
    ${locked?'<p class="warning">History unreadable. New chats are temporary.</p>':''}
    ${!workerOrigin?'<p>Cloudflare setup is pending. You can still draft and save prompts.</p>':token?'<button class="link" data-chat="logout" '+busy+'>Disconnect</button>':
-   '<details class="panel"><summary>Connect JARVIS (owner sign-in)</summary><p>Open sign-in, copy your one-time code, then return here.</p><a class="secondary" target="_blank" rel="noopener noreferrer" href="'+workerOrigin+'/login">Owner sign-in</a><input id="pair" type="password" autocomplete="off" placeholder="Paste one-time code" aria-label="One-time code"><button class="primary" data-chat="pair">Connect</button></details>'}
+   '<iframe id="owner-frame" title="Private JARVIS sign-in" style="border:0;border-radius:18px;width:100%;height:350px" src="'+workerOrigin+'/login?inline=1"></iframe><details><summary>Use a one-time code</summary><input id="pair" type="password" autocomplete="off" placeholder="Paste one-time code" aria-label="One-time code"><button class="primary" data-chat="pair">Connect</button></details>'}
    ${active&&!rt?`<h2>${esc(active.title)}</h2><div class="actions"><button class="link" data-chat="rename" ${busy}>Rename</button><button class="link danger" data-chat="delete" ${busy}>Delete</button></div>`:''}
-   <div id="log" aria-label="Conversation transcript">${rt?realtimeMessages.map(m=>'<article class="bubble '+m.role+'"><small>'+(m.role==='user'?'You':'JARVIS')+'</small><div>'+format(m.content)+'</div></article>').join(''):transcript()+realtimeMessages.map(m=>'<article class="bubble '+m.role+'"><small>Realtime · '+(m.role==='user'?'You':'JARVIS')+'</small><div>'+format(m.content)+'</div></article>').join('')+(!demo?'':preview.map(m=>'<article class="bubble '+m.role+'"><small>'+(m.role==='user'?'You · demo':'Demo notice')+'</small><div>'+format(m.content)+'</div></article>').join(''))}</div>
+   <div id="log" aria-label="Conversation transcript">${rt?realtimeMessages.map(m=>'<article class="bubble '+m.role+'"><small>'+(m.role==='user'?'You':'JARVIS')+'</small><div>'+format(m.content)+'</div></article>').join(''):transcript()+realtimeMessages.map(m=>'<article class="bubble '+m.role+'"><small>Realtime · '+(m.role==='user'?'You':'JARVIS')+'</small><div>'+format(m.content)+'</div></article>').join('')}</div>
    <div role="status" id="thinking">${pending?'Thinking…':esc(notice)}</div>
-   ${active&&!pending&&!demo&&!rt?'<button class="link" data-chat="retry">Regenerate response</button>':''}
+   ${active&&!pending&&!signedOut&&!rt?'<button class="link" data-chat="retry">Regenerate response</button>':''}
    <div id="composer"><textarea maxlength="4000" rows="2" aria-label="Message" placeholder="Ask JARVIS…" ${busy}>${esc(draft)}</textarea>
    <div class="actions"><button class="secondary" data-new="prompts">Save a prompt</button>
    ${pending?'<button class="primary" data-chat="stop">Stop</button>':'<button class="primary" data-chat="send">Send</button>'}</div></div>
@@ -127,9 +127,10 @@ const chat=(()=>{
   if(core.isRealtime()){if(retry||!text||text.length>4000)return; if(core.sendRealtime(text)){draft='';refresh()}else notify('Realtime is still connecting. Try again shortly.');return}
   if(!online()){
    if(retry||!text||text.length>4000)return notify('Enter 1 to 4,000 characters.')
-   core.beforeSend();if(modal.open)modal.close()
-   const answer='Demo mode: no live AI response was generated. Connect with your owner code to use JARVIS AI.'
-   preview.push({role:'user',content:text},{role:'assistant',content:answer});preview=preview.slice(-20);draft='';refresh();core.reply(answer);return
+   notice=navigator.onLine?'Sign in above to send your message.':'Offline. Your draft is still here.'
+   $('#thinking').textContent=notice
+   $('#owner-frame')?.scrollIntoView({block:'center'})
+   return
   }
   if(!retry&&(!text||draft.length>4000))return notify('Enter 1 to 4,000 characters.')
   if(!active){active={title:text.slice(0,50),messages:[]};threads.unshift(active)}
@@ -165,6 +166,12 @@ const chat=(()=>{
   }
  }
  const friendly=e=>e instanceof TypeError||e instanceof SyntaxError?'Connection interrupted. Check your network and try again.':e.message
+ window.addEventListener('message',event=>{
+  const frame=$('#owner-frame')
+  if(!frame||event.source!==frame.contentWindow||event.origin!==workerOrigin||event.data?.type!=='jarvis-pair'||!/^[a-f0-9]{32}$/.test(event.data.code))return
+  $('#pair').value=event.data.code
+  $('[data-chat="pair"]').click()
+ })
  document.addEventListener('click',async e=>{
   const el=e.target.closest('button')
   if(!el)return
@@ -184,9 +191,9 @@ const chat=(()=>{
    try{
     const result=await (await request('pair',JSON.stringify({code}),AbortSignal.timeout(15000))).json()
     if(typeof result.token!=='string'||!/^[a-f0-9]{64}$/.test(result.token))throw Error('Sign-in did not return a valid session. Try again.')
-    token=result.token;expires=Date.now()+3599000;preview=[]
+    token=result.token;expires=Date.now()+3599000
     expiry=setTimeout(()=>{forget();refresh()},3599000)
-    notice=''
+    notice='Connected. Tap the orb to talk or type below.'
    }catch(err){notice=friendly(err)}
   }
   if(action==='logout'){void request('logout','{}').catch(()=>{});forget()}
@@ -198,7 +205,7 @@ const chat=(()=>{
   }
   if(['new','delete'].includes(action)||thread!==undefined){
    if(action!=='delete'&&draft&&!confirm('Discard unsent message?'))return
-   active=threads[thread];notice='';draft='';preview=[];realtimeMessages=[];modal.close()
+   active=threads[thread];notice='';draft='';realtimeMessages=[];modal.close()
   }
   refresh()
  })
@@ -208,10 +215,7 @@ const chat=(()=>{
   if(pending)return
   draft=text.slice(0,4000);await send(false)
  }
- async function realtimeAvailable(){
-  if(!online())return false
-  try{const response=await fetch(workerOrigin+'/voice-status',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(5000)});return response.ok&&(await response.json()).enabled===true}catch{return false}
- }
+ async function realtimeAvailable(){return false}
  async function realtimeOffer(sdp,signal){
   if(!online())throw Error('Connect with your owner code first.')
   return (await request('realtime',JSON.stringify({sdp}),signal)).text()
@@ -222,3 +226,4 @@ const chat=(()=>{
  function resetRealtime(){realtimeMessages=[]}
  return {view,mount,open,refresh,sendText,busy:()=>!!pending,connected:()=>!!online(),cancel:()=>pending?.abort(),realtimeAvailable,realtimeOffer,realtimeTranscript,resetRealtime}
 })()
+

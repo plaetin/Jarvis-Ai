@@ -65,9 +65,9 @@ frame.onload=async()=>{
  await tick()
  check(find('main strong').innerText.includes('projects'),'recent')
  click('[data-core="text"]');await tick()
- check(find('#composer textarea')&&find('#core-mode').textContent.includes('Demo mode'),'home assistant')
+ check(find('#composer textarea')&&find('#core-mode').textContent.includes('Sign in'),'home assistant')
  find('#composer textarea').value='test message';find('#composer textarea').dispatchEvent(new Event('input'));click('[data-chat="send"]');await tick()
- check(find('#log').textContent.includes('no live AI response'),'demo reply disclosure')
+ check(!find('#log').textContent&&find('#owner-frame')&&find('#thinking').textContent.includes('Sign in'),'signed out draft')
  click('[data-core="transcripts"]');check(find('#log').hidden,'hide transcript');click('[data-core="transcripts"]');check(!find('#log').hidden,'show transcript')
  click('.command')
  find('dialog input').value='revision'
@@ -105,3 +105,4 @@ frame.onload=async()=>{
  }catch(e){document.title='FAIL '+e.message+' '+e.stack}
 }
 </script>
+

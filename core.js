@@ -28,7 +28,7 @@ const core=(()=>{
   toggle.hidden=!opened;toggle.textContent=transcripts?'Hide transcript':'Show transcript';toggle.setAttribute('aria-pressed',String(transcripts))
   document.querySelector('#log')?.toggleAttribute('hidden',!transcripts)
   const live=el.querySelector('#core-mode')
-  live.textContent=realtime?'OpenAI Realtime':chat.connected()?'Cloudflare AI · browser voice':'Demo mode · no AI connection'
+  live.textContent=realtime?'OpenAI Realtime':chat.connected()?'Cloudflare AI · browser voice':'Sign in to connect'
  }
  function setPhase(next,message=''){phase=next;detail=message;paint()}
  function view(){
@@ -41,7 +41,7 @@ const core=(()=>{
  }
  function open(textOnly=false){
   if(!opened){opened=true;render()}
-  if(textOnly)document.querySelector('#composer textarea')?.focus()
+  if(textOnly&&chat.connected())document.querySelector('#composer textarea')?.focus()
   paint()
  }
  function stopRecognition(){
@@ -106,11 +106,16 @@ const core=(()=>{
  }
  function start(){
   open()
+  if(!chat.connected()){
+   setPhase('standby','Sign in below, then tap the orb to talk.')
+   document.querySelector('#owner-frame')?.scrollIntoView({block:'center'})
+   return
+  }
   if(voice)return end()
   if(chat.busy()){setPhase('thinking','Wait for the current reply or tap Stop.');return}
   if(!Speech){fail('Voice input is not supported in this browser. Type below; no microphone was opened.');return}
   if(!canSpeak()){fail('Spoken playback is unavailable in this browser. Type below.');return}
-  if(!navigator.onLine){fail('Voice recognition may need an internet connection. Type in demo mode instead.');return}
+  if(!navigator.onLine){fail('Voice recognition may need an internet connection. Try again online.');return}
   // Unlock speech playback from the deliberate orb tap on mobile browsers.
   window.speechSynthesis.cancel();window.speechSynthesis.resume()
   run++;voice=true;muted=false;silentTurns=0
@@ -195,7 +200,8 @@ const core=(()=>{
   if(a==='transcripts'){transcripts=!transcripts;paint()}
  })
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&voice)end('Voice stopped when the app went into the background.')})
- window.addEventListener('offline',()=>{if(voice)fail('Connection lost. Voice ended. You can continue by typing in demo mode.')})
+ window.addEventListener('offline',()=>{if(voice)fail('Connection lost. Voice ended. Reconnect to continue.')})
  window.addEventListener('pagehide',()=>{if(voice)end()})
  return {view,show,open,visual,voiceActive,mount,beforeSend,reply,requestFailed,routeChanged,end,interrupt,sendRealtime,connectionLost,afterRequest,isRealtime:()=>!!realtime}
 })()
+
