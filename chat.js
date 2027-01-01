@@ -31,7 +31,7 @@ const chat=(()=>{
   return threads.map((t,i)=>'<button class="item" data-thread="'+i+'">'+esc(t.title)+'</button>').join('')
  }
  function transcript(){
-  return (active?.messages||[]).map((m,i)=>`<article class="bubble ${m.role}"><small>${m.role==='user'?'You':'JARVIS'}</small><div>${format(m.content)}</div>${m.role==='assistant'?'<button class="link" data-reply="'+i+'">Copy response</button>':''}</article>`).join('')
+  const all=active?.messages||[];return all.map((m,i)=>`<article class="bubble ${m.role}"><small>${m.role==='user'?'You':'JARVIS'}</small><div>${format(m.content)}</div>${m.role==='assistant'?'<button class="link" data-reply="'+i+'">Copy response</button>':''}</article>`).join('')
  }
  function view(){
   const busy=pending?'disabled':''
@@ -118,6 +118,7 @@ const chat=(()=>{
  }
  function context(list){
   let recent=list.slice(-15)
+  if(recent.length>7&&recent.at(-1).content.length<120&&!/earlier|remember|previous|above|first|context/i.test(recent.at(-1).content))recent=recent.slice(-7)
   while(recent.length>1&&recent.reduce((n,m)=>n+m.content.length,0)>24000)recent=recent.slice(2)
   return recent
  }
@@ -141,6 +142,8 @@ const chat=(()=>{
    if(list.at(-1)?.role==='user')list.pop()
    list.push({role:'user',content:text});draft=''
   }
+  const started=performance.now()
+  let first=0,frame=0,latest=''
   const controller=new AbortController()
   pending=controller;notice='';core.beforeSend()
   const timer=setTimeout(()=>controller.abort('timeout'),90000)
@@ -149,20 +152,28 @@ const chat=(()=>{
   try{
    const response=await request('chat',JSON.stringify({messages:context(list)}),controller.signal)
    const answer=await stream(response,value=>{
+    if(!first)first=performance.now()
+    core.chunk(value)
+    latest=value
+    if(frame)return
+    frame=requestAnimationFrame(()=>{
+    frame=0
     if(!$('#log'))return
     const log=$('#log'),bottom=log.scrollHeight-log.clientHeight-log.scrollTop<50
     $('#thinking').textContent='Generating…'
     if(!$('#partial'))log.insertAdjacentHTML('beforeend','<article class="bubble" id="partial"></article>')
-    $('#partial').textContent=value
+    $('#partial').textContent=latest
     if(bottom)follow()
+    })
    })
+   notice='First text '+((first-started)/1000).toFixed(2)+'s · Total '+((performance.now()-started)/1000).toFixed(2)+'s'
    list.push({role:'assistant',content:answer});core.reply(answer)
   }catch(e){
    if(retry&&previous)list.push(previous)
    notice=e.message==='Sign in again with a fresh code.'?e.message:controller.signal.aborted?(controller.signal.reason==='timeout'?'Request timed out. Try again.':'Generation stopped.'):friendly(e)
    if(!controller.signal.aborted||controller.signal.reason==='timeout'||e.message==='Sign in again with a fresh code.')core.requestFailed(notice)
   }finally{
-   clearTimeout(timer);pending=null;save();refresh();core.afterRequest()
+   cancelAnimationFrame(frame);clearTimeout(timer);pending=null;save();refresh();core.afterRequest()
   }
  }
  const friendly=e=>e instanceof TypeError||e instanceof SyntaxError?'Connection interrupted. Check your network and try again.':e.message

@@ -8,9 +8,9 @@ function animateOrb(canvas, motion, getState=()=>({phase:"standby",level:0,measu
   function draw(time){
     if(!canvas.isConnected) return
     frame=requestAnimationFrame(draw)
-    if(time-last<(motion&&!reduce.matches?40:220)) return
+    if(time-last<(motion&&!reduce.matches?15:220)) return
     last=time
-    const ratio=Math.min(2,devicePixelRatio)
+    const ratio=Math.min(1.5,devicePixelRatio)
     const w=Math.round(canvas.clientWidth*ratio), h=Math.round(canvas.clientHeight*ratio)
     if(w!==canvas.width || h!==canvas.height){canvas.width=w;canvas.height=h}
     const state=getState(),phase=state.phase,level=Math.max(0,Math.min(1,state.level||0)),anim=motion&&!reduce.matches
@@ -74,3 +74,4 @@ function animateOrb(canvas, motion, getState=()=>({phase:"standby",level:0,measu
   observer.observe(canvas);reduce.addEventListener('change',reset)
   return ()=>{observer.disconnect();reduce.removeEventListener('change',reset);cancelAnimationFrame(frame)}
 }
+

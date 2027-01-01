@@ -50,7 +50,20 @@ const core=(()=>{
   if(old){old.onend=null;old.onresult=null;old.onerror=null;old.onspeechstart=null;old.onspeechend=null;try{old.abort()}catch{}}
   speechDetected=false
  }
+ let spoken=0,queue=[],streaming=false
+ function chunk(text,done=false){
+  if(!voice||realtime)return
+  streaming=!done
+  const rest=text.slice(spoken)
+  const cut=done?rest.length:rest.match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0].length
+  if(!cut)return
+  spoken+=cut
+  const sentence=rest.slice(0,cut).replace(/[*#`]/g,'').trim()
+  if(sentence)queue.push(sentence)
+  if(!utterance&&queue.length)speak(queue.shift())
+ }
  function stopSpeaking(){
+  spoken=0;queue=[];streaming=false
   clearTimeout(speakTimer);speakTimer=null
   if(utterance){utterance.onstart=null;utterance.onend=null;utterance.onerror=null;utterance.onboundary=null;utterance=null}
   if(canSpeak())window.speechSynthesis.cancel()
@@ -88,7 +101,7 @@ const core=(()=>{
    r.onerror=e=>{
     if(recognition!==r||run!==epoch)return
     stopRecognition()
-    if(e.error==='no-speech'){if(++silentTurns>=3){end('No speech detected. Tap the orb to resume.');return}setPhase('listening','No speech detected. Ready for another turn.');restartTimer=setTimeout(startListening,450);return}
+    if(e.error==='no-speech'){if(++silentTurns>=3){end('No speech detected. Tap the orb to resume.');return}setPhase('listening','No speech detected. Ready for another turn.');restartTimer=setTimeout(startListening,200);return}
     if(e.error==='aborted')return
     fail(({ 'not-allowed':'Microphone permission was denied. Allow it in Safari settings or type instead.',
      'service-not-allowed':'Speech recognition is not available in this browser. Type instead.',
@@ -98,7 +111,7 @@ const core=(()=>{
    r.onend=()=>{
     if(recognition!==r||run!==epoch)return
     recognition=null;speechDetected=false
-    if(voice&&!muted&&!chat.busy()&&!utterance)restartTimer=setTimeout(startListening,450)
+    if(voice&&!muted&&!chat.busy()&&!utterance)restartTimer=setTimeout(startListening,200)
    }
    setPhase('listening','Requesting microphone access…')
    r.start()
@@ -132,14 +145,14 @@ const core=(()=>{
   u.lang=navigator.language||'en-US';u.rate=.96
   u.onstart=()=>{if(utterance===u){clearTimeout(speakTimer);setPhase('speaking','JARVIS is speaking.')}}
   u.onboundary=()=>{speechDetected=true;setTimeout(()=>speechDetected=false,130)}
-  u.onend=()=>{if(utterance!==u||run!==epoch)return;clearTimeout(speakTimer);speechDetected=false;utterance=null;setPhase(muted?'standby':'listening',muted?'Microphone muted.':'Ready for your next message.');if(!muted)startListening()}
+  u.onend=()=>{if(utterance!==u||run!==epoch)return;clearTimeout(speakTimer);speechDetected=false;utterance=null;if(queue.length)return speak(queue.shift());if(streaming)return setPhase('thinking','Receiving reply…');setPhase(muted?'standby':'listening',muted?'Microphone muted.':'Ready for your next message.');if(!muted)startListening()}
   u.onerror=()=>{if(utterance!==u||run!==epoch)return;clearTimeout(speakTimer);utterance=null;fail('Spoken playback was blocked or unavailable. Read the reply below.')}
   setPhase('speaking','Preparing spoken reply…')
   speakTimer=setTimeout(()=>{if(utterance===u)fail('Spoken playback did not start. Read the reply below.')},8000)
   try{window.speechSynthesis.speak(u)}catch{fail('Could not play the reply. Read it below.')}
  }
  function reply(text){
-  if(voice)speak(text)
+  if(voice)chunk(text,true)
   else setPhase('standby','Reply ready.')
  }
  function requestFailed(message){
@@ -202,6 +215,6 @@ const core=(()=>{
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&voice)end('Voice stopped when the app went into the background.')})
  window.addEventListener('offline',()=>{if(voice)fail('Connection lost. Voice ended. Reconnect to continue.')})
  window.addEventListener('pagehide',()=>{if(voice)end()})
- return {view,show,open,visual,voiceActive,mount,beforeSend,reply,requestFailed,routeChanged,end,interrupt,sendRealtime,connectionLost,afterRequest,isRealtime:()=>!!realtime}
+ return {chunk,view,show,open,visual,voiceActive,mount,beforeSend,reply,requestFailed,routeChanged,end,interrupt,sendRealtime,connectionLost,afterRequest,isRealtime:()=>!!realtime}
 })()
 
