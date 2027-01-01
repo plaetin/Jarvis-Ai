@@ -13,12 +13,12 @@ frame.onload=async()=>{
  check(!localStorage.getItem('jarvis.v1'),'Use a clean test origin')
  for(const width of [320,375,390,430,768,844,1440]){
   frame.width=width;frame.height=width===844?390:844
-  for(const route of ['home','assistant','image','video','app','agents','prompts','projects','notes','settings','more']){
+  for(const route of ['home','image','video','app','agents','prompts','projects','notes','settings','more']){
    w.location.hash=route
    await tick()
    check(find('main h1')&&w.document.documentElement.scrollWidth<=width,route+' width '+width)
-   if(['assistant','image','video','app','agents'].includes(route)){
-    check(route==='assistant'?find('#composer textarea')&&find('#ask'):find('.panel').innerText.includes('future AI'),'AI UI')
+   if(['image','video','app','agents'].includes(route)){
+    check(find('.panel').innerText.includes('future AI'),'AI UI')
     click('main [data-new]');check(find('dialog').open,'draft');click('[data-close]')
    }
   }
@@ -42,7 +42,7 @@ frame.onload=async()=>{
  check(editor.getBoundingClientRect().bottom<=345&&editor.scrollWidth<=editor.clientWidth,'small keyboard area')
  w.confirm=()=>true;click('[data-close]')
  frame.height=844
- for(const tab of ['assistant','projects','prompts','more']){
+ for(const tab of ['projects','prompts','more']){
   click('nav a[href="#'+tab+'"]');await tick()
   check(find('nav [aria-current]').hash==='#'+tab,'tab '+tab)
  }
@@ -64,6 +64,11 @@ frame.onload=async()=>{
  click('nav a[href="#home"]')
  await tick()
  check(find('main strong').innerText.includes('projects'),'recent')
+ click('[data-core="text"]');await tick()
+ check(find('#composer textarea')&&find('#core-mode').textContent.includes('Demo mode'),'home assistant')
+ find('#composer textarea').value='test message';find('#composer textarea').dispatchEvent(new Event('input'));click('[data-chat="send"]');await tick()
+ check(find('#log').textContent.includes('no live AI response'),'demo reply disclosure')
+ click('[data-core="transcripts"]');check(find('#log').hidden,'hide transcript');click('[data-core="transcripts"]');check(!find('#log').hidden,'show transcript')
  click('.command')
  find('dialog input').value='revision'
  find('dialog input').dispatchEvent(new Event('input'))
@@ -92,7 +97,7 @@ frame.onload=async()=>{
  check(!JSON.parse(localStorage.getItem('jarvis.v1')).motion,'motion')
  await w.navigator.serviceWorker.ready
  document.title="Caching"; const keys=await caches.keys()
- check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===11,'cached assets')
+ check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===13,'cached assets')
  document.title='ReadyOffline'; await new Promise(resolve=>setTimeout(resolve,4000))
  await new Promise(resolve=>{frame.onload=resolve;frame.src='./Jarvis-Ai/?offline#projects'})
  check(find('#list strong').innerText.includes('projects'),'persistence')

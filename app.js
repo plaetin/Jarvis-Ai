@@ -69,10 +69,10 @@ function card(i){
 }
 function home(){
  const hour=new Date().getHours(), recent=items('projects').slice(0,3)
- return `<section class="hero"><div class="sky"><canvas aria-hidden="true"></canvas></div>
- <h1>Good ${hour<12?'morning':hour<18?'afternoon':'evening'}, <span>Colton</span></h1>
- <p>What would you like to work on?</p>
- <button class="command" data-command>${icon('assistant')} Search, ask JARVIS or enter a command…<b>${icon('arrow')}</b></button></section>
+ return `<section class="hero"><h1>Good ${hour<12?'morning':hour<18?'afternoon':'evening'}, <span>Colton</span></h1>
+ ${core.view()}</section>
+ ${core.show()?chat.view()+'<details class="panel local-ai"><summary>Optional on-device AI</summary>'+chatPanel()+'</details>':''}
+ <button class="command" data-command>${icon('assistant')} Search, ask JARVIS or enter a command…<b>${icon('arrow')}</b></button>
  ${row('Quick actions','<a class="link" href="#more">View all</a>')}
  <div class="grid">${Object.entries({image:'Image Studio',video:'Video Studio',app:'App Builder',notes:'New note'}).map(([k,label])=>`<a class="tile" ${k==='notes'?'href="#notes" data-new="notes"':'href="#'+k+'"'} ${tint(k)}>${badge(k)}${label}</a>`).join('')}</div>
  ${row('Recent projects','<a class="link" href="#projects">View all</a>')}
@@ -89,8 +89,7 @@ function chatPanel(){
  <div id="progress" role="status"></div>
  <div class="actions"><button class="primary" id="send"></button><button class="secondary" id="resetChat">Clear</button></div>
  </section>
- <section class="panel"><h2>Use ChatGPT</h2><p>Copy the message above, open ChatGPT, then paste and send there. Replies stay in ChatGPT.</p>
- <div class="actions"><button class="secondary" id="copyAsk">Copy message</button><a class="secondary" target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">Open ChatGPT</a></div></section>
+ <section class="panel"><div class="actions"><button class="secondary" id="copyAsk">Copy message</button></div></section>
  <button class="secondary" data-new="prompts" data-device>Save a prompt</button>
 `
 }
@@ -118,7 +117,7 @@ function attachChat(){
  }
  $('#copyAsk').onclick=async()=>{
   if(!question())return
-  try{await navigator.clipboard.writeText(draft);notify('Copied. Open ChatGPT and paste.')}
+  try{await navigator.clipboard.writeText(draft);notify('Copied.')}
   catch{input.focus();input.select();notify('Select Copy in the text menu.')}
  }
  $('#resetChat').onclick=()=>{turns=[];draft=input.value='';stopAI('')}
@@ -130,7 +129,7 @@ function attachChat(){
   busy=true
   info=engine?'Thinking…':'Loading AI…'
   paintChat()
-  const fail=()=>stopAI('Local AI could not run. Check Wi-Fi and available memory, retry, or use ChatGPT below.')
+  const fail=()=>stopAI('Local AI could not run. Check Wi-Fi and available memory, retry, or use the main JARVIS conversation.')
   try{
    const worker=engine??=new Worker('./ai-worker.js',{type:'module'})
    worker.onerror=fail
@@ -156,12 +155,12 @@ function attachChat(){
 }
 
 function section(){
- if(page==='assistant')return chat.view()+'<details class="panel"><summary>On-device AI &amp; ChatGPT</summary>'+chatPanel()+'</details>'
- if(page==='more')return Object.keys(names).filter(k=>k!=='more').map(k=>link(k)).join('')
+ if(page==='assistant')return ''
+ if(page==='more')return Object.keys(names).filter(k=>k!=='more'&&k!=='assistant').map(k=>link(k)).join('')
  if(page==='settings')return `<section class="panel"><h2>Appearance</h2><label><input type="checkbox" id="motion" ${state.motion?'checked':''}> Animate the orb</label><p>Respects Reduce Motion on your device.</p>
  <label><input type="checkbox" id="privateView" ${state.privateView?'checked':''}> Hide text previews</label><p>Show titles and dates without the contents of your drafts.</p></section>
  <section class="panel"><h2>Local storage</h2><p>Data stays in this browser or installed app. Clearing site data can erase it. Export a readable copy for safekeeping. There is no cloud sync or import.</p><button class="secondary" data-export>Export JSON</button></section>
- <p>JARVIS 2 · See Assistant for AI status</p>`
+ <p>JARVIS 2 · See Home for AI status</p>`
  if(kinds[page])return `<div class="actions"><button class="primary" data-new="${page}">${icon('plus')} New ${kinds[page]}</button>${page==='projects'?'<a href="#notes" class="secondary">Notes</a>':''}</div>
  <input type="search" aria-label="Search" placeholder="Search ${names[page].toLowerCase()}" id="filter"><div id="list"></div>`
  const [service,help,action,type]=studios[page]
@@ -177,15 +176,16 @@ function filter(){
 function render(){
  stopOrb?.()
  page=location.hash.slice(1)
- if(!Object.hasOwn(names,page))page='home'
+ if(!Object.hasOwn(names,page)||page==='assistant'){if(page==='assistant')history.replaceState(null,'','#home');page='home'}
+ core.routeChanged(page)
  document.title=names[page]+' · JARVIS'
- const tabs={home:'Home',assistant:'Assistant',projects:'Projects',prompts:'Library',more:'More'}
+ const tabs={home:'Home',projects:'Projects',prompts:'Library',more:'More'}
  const current=Object.hasOwn(tabs,page)?page:'more'
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<a href="#${k}" ${current===k?'aria-current="page"':''}>${icon(k)}${v}</a>`).join('')
  main.innerHTML=page==='home'?home():`<div class="row"><h1>${names[page]}</h1><button data-command class="secondary">Search</button></div>`+section()
  chat.mount()
  if($('#ask'))attachChat()
- if($('canvas'))stopOrb=animateOrb($('canvas'),state.motion)
+ if($('canvas')){stopOrb=animateOrb($('canvas'),state.motion,core.visual);core.mount()}
  if($('#filter')){$('#filter').oninput=filter;filter()}
  if(unreadable)main.insertAdjacentHTML('afterbegin','<p class="warning" role="alert">Saved data could not be read. Saving is paused to protect your records. Check site storage and reopen JARVIS.</p>')
  for(const input of main.querySelectorAll('input[type=checkbox]')){
@@ -216,8 +216,8 @@ function dialog(title,body){
  fitEditor()
  modal.querySelector('input')?.focus()
 }
-function edit(type,item,initial=''){
- const source=item?item.source:(studios[page]?.[3]===type?page:null)
+function edit(type,item,initial='',sourceOverride=null){
+ const source=item?item.source:(sourceOverride||(studios[page]?.[3]===type?page:null))
  const label={projects:'Project notes',notes:'Note',prompts:'Prompt'}[type]
  dialog((item?'Edit ':'New ')+kinds[type],`<form>
  <label>Title<input maxlength="100" required name="title" value="${esc(item?.title||'')}"></label>
@@ -267,7 +267,7 @@ function commands(){
  function search(){
   const q=field.value.trim().toLowerCase()
   const actions=Object.entries(kinds).filter(([,v])=>('new '+v).includes(q)).map(([k,v])=>`<button class="item" data-new="${k}">${badge('plus')}<span>New ${v}</span></button>`)
-  const pages=Object.keys(names).filter(k=>names[k].toLowerCase().includes(q)).map(k=>link(k))
+  const pages=Object.keys(names).filter(k=>k!=='assistant'&&names[k].toLowerCase().includes(q)).map(k=>link(k))
   $('#results').innerHTML=[...actions,...pages,...state.items.filter(i=>matches(i,q)).map(card)].join('')
   if(q){
    const ask=document.createElement('button')
@@ -285,7 +285,7 @@ document.addEventListener('click',e=>{
  if(!el)return
  const d=el.dataset
  if(d.command!==undefined)commands()
- if(d.new){e.preventDefault();edit(d.new,null,d.device!==undefined?draft:page==='assistant'&&d.new==='prompts'?$('#composer textarea').value:'')}
+ if(d.new){e.preventDefault();edit(d.new,null,d.device!==undefined?draft:el.closest('#chat')&&d.new==='prompts'?$('#composer textarea').value:'',el.closest('#chat')?'assistant':null)}
  else if(d.id){const i=state.items.find(x=>x.id===d.id);if(i)edit(i.type,i)}
  else if(d.close!==undefined||el.tagName==='A'){if(modal.open&&!closeEditor())e.preventDefault()}
  if(d.export!==undefined){

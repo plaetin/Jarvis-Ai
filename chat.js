@@ -3,7 +3,7 @@
 const workerOrigin='https://jarvis-owner-chat.coltonrogers41.workers.dev'
 const chat=(()=>{
  const key='jarvis.chats.v1'
- let threads=[],active,draft='',token='',expires=0,pending=null,notice='',locked=false,expiry
+ let threads=[],active,draft='',token='',expires=0,pending=null,notice='',locked=false,expiry,preview=[],realtimeMessages=[]
  try{
   threads=JSON.parse(localStorage.getItem(key)??'[]')
   if(!Array.isArray(threads)||!threads.every(t=>t&&typeof t.title==='string'&&Array.isArray(t.messages)&&t.messages.every(m=>m&&['assistant','user'].includes(m.role)&&typeof m.content==='string')))throw Error()
@@ -22,10 +22,10 @@ const chat=(()=>{
  function status(){
   return !navigator.onLine?'Offline':!workerOrigin?'Setup pending':online()?'Connected':'Sign in'
  }
- function forget(){token='';expires=0;clearTimeout(expiry)}
+ function forget(){token='';expires=0;clearTimeout(expiry);core.connectionLost()}
  function refresh(){
   $('.status').textContent=status()
-  if(page==='assistant')render()
+  if(page==='home')render()
  }
  function history(){
   return threads.map((t,i)=>'<button class="item" data-thread="'+i+'">'+esc(t.title)+'</button>').join('')
@@ -35,19 +35,20 @@ const chat=(()=>{
  }
  function view(){
   const busy=pending?'disabled':''
-  return `<section id="chat">
-   <div class="actions"><button class="secondary" data-chat="new" ${busy}>New conversation</button><button class="secondary" data-chat="history" ${busy}>History</button></div>
+  const demo=!online(), rt=core.isRealtime()
+  return `<section id="chat" aria-label="Conversation"><div class="chat-mode">${rt?'OpenAI Realtime · separately billed':demo?'Demo mode — no AI replies until connected':'Cloudflare AI · free-tier text'}</div>
+   ${rt?'':'<div class="actions"><button class="secondary" data-chat="new" '+busy+'>New conversation</button><button class="secondary" data-chat="history" '+busy+'>History</button></div>'}
    ${locked?'<p class="warning">History unreadable. New chats are temporary.</p>':''}
    ${!workerOrigin?'<p>Cloudflare setup is pending. You can still draft and save prompts.</p>':token?'<button class="link" data-chat="logout" '+busy+'>Disconnect</button>':
-   '<details class="panel" open><summary>Connect JARVIS</summary><p>Open sign-in, copy your one-time code, then return here.</p><a class="secondary" target="_blank" rel="noopener noreferrer" href="'+workerOrigin+'/login">Owner sign-in</a><input id="pair" type="password" autocomplete="off" placeholder="Paste one-time code" aria-label="One-time code"><button class="primary" data-chat="pair">Connect</button></details>'}
-   ${active?`<h2>${esc(active.title)}</h2><div class="actions"><button class="link" data-chat="rename" ${busy}>Rename</button><button class="link danger" data-chat="delete" ${busy}>Delete</button></div>`:''}
-   <div id="log">${transcript()}</div>
+   '<details class="panel"><summary>Connect JARVIS (owner sign-in)</summary><p>Open sign-in, copy your one-time code, then return here.</p><a class="secondary" target="_blank" rel="noopener noreferrer" href="'+workerOrigin+'/login">Owner sign-in</a><input id="pair" type="password" autocomplete="off" placeholder="Paste one-time code" aria-label="One-time code"><button class="primary" data-chat="pair">Connect</button></details>'}
+   ${active&&!rt?`<h2>${esc(active.title)}</h2><div class="actions"><button class="link" data-chat="rename" ${busy}>Rename</button><button class="link danger" data-chat="delete" ${busy}>Delete</button></div>`:''}
+   <div id="log" aria-label="Conversation transcript">${rt?realtimeMessages.map(m=>'<article class="bubble '+m.role+'"><small>'+(m.role==='user'?'You':'JARVIS')+'</small><div>'+format(m.content)+'</div></article>').join(''):transcript()+realtimeMessages.map(m=>'<article class="bubble '+m.role+'"><small>Realtime · '+(m.role==='user'?'You':'JARVIS')+'</small><div>'+format(m.content)+'</div></article>').join('')+(!demo?'':preview.map(m=>'<article class="bubble '+m.role+'"><small>'+(m.role==='user'?'You · demo':'Demo notice')+'</small><div>'+format(m.content)+'</div></article>').join(''))}</div>
    <div role="status" id="thinking">${pending?'Thinking…':esc(notice)}</div>
-   ${active&&!pending?'<button class="link" data-chat="retry">Regenerate response</button>':''}
+   ${active&&!pending&&!demo&&!rt?'<button class="link" data-chat="retry">Regenerate response</button>':''}
    <div id="composer"><textarea maxlength="4000" rows="2" aria-label="Message" placeholder="Ask JARVIS…" ${busy}>${esc(draft)}</textarea>
    <div class="actions"><button class="secondary" data-new="prompts">Save a prompt</button>
    ${pending?'<button class="primary" data-chat="stop">Stop</button>':'<button class="primary" data-chat="send">Send</button>'}</div></div>
-   <p>Chats stay on this device. Sending shares recent messages with Cloudflare. Settings export excludes chats.</p>
+   <p>Text chat history is stored on this device. Connected messages go to Cloudflare; browser speech recognition may use your browser’s speech service. Realtime transcripts are temporary. Settings export excludes chats.</p>
    ${row('Saved here',link('prompts','Library'))}${items('prompts','assistant').map(card).join('')}</section>`
  }
  function follow(){
@@ -76,14 +77,14 @@ const chat=(()=>{
   if(draft&&draft!==text&&!confirm('Replace your unsent message?'))return
   if(modal.open&&!closeEditor())return
   draft=text;notice=''
-  if(page==='assistant')render()
-  else location.hash='assistant'
+  if(page!=='home'){location.hash='home';core.open()}
+  else{core.open();render();$('#composer textarea')?.focus()}
  }
  async function request(path,body,signal){
   const response=await fetch(workerOrigin+'/'+path,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal,
    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body})
-  if(response.status===401)forget()
-  if(!response.ok)throw Error(({400:'Check the code or shorten your message.',401:'Sign in again with a fresh code.',429:'Limit reached. Try again in a minute or after the daily reset.',503:'Owner sign-in is not configured.'})[response.status]||'AI unavailable. Please try again.')
+  if(response.status===401){forget();throw Error('Sign in again with a fresh code.')}
+  if(!response.ok)throw Error(({400:'Check the code or shorten your message.',401:'Sign in again with a fresh code.',429:'Limit reached. Try again in a minute or after the daily reset.',503:'Owner sign-in or requested feature is not configured.'})[response.status]||'AI unavailable. Please try again.')
   return response
  }
  async function stream(response,update){
@@ -122,8 +123,14 @@ const chat=(()=>{
  }
  async function send(retry){
   if(pending)return
-  if(!online()){notice='Connect to JARVIS before sending.';refresh();return}
   const text=draft.trim()
+  if(core.isRealtime()){if(retry||!text||text.length>4000)return; if(core.sendRealtime(text)){draft='';refresh()}else notify('Realtime is still connecting. Try again shortly.');return}
+  if(!online()){
+   if(retry||!text||text.length>4000)return notify('Enter 1 to 4,000 characters.')
+   core.beforeSend();if(modal.open)modal.close()
+   const answer='Demo mode: no live AI response was generated. Connect with your owner code to use JARVIS AI.'
+   preview.push({role:'user',content:text},{role:'assistant',content:answer});preview=preview.slice(-20);draft='';refresh();core.reply(answer);return
+  }
   if(!retry&&(!text||draft.length>4000))return notify('Enter 1 to 4,000 characters.')
   if(!active){active={title:text.slice(0,50),messages:[]};threads.unshift(active)}
   const list=active.messages
@@ -134,10 +141,10 @@ const chat=(()=>{
    list.push({role:'user',content:text});draft=''
   }
   const controller=new AbortController()
-  pending=controller;notice=''
+  pending=controller;notice='';core.beforeSend()
   const timer=setTimeout(()=>controller.abort('timeout'),90000)
   refresh()
-  $('#composer')?.scrollIntoView({block:'nearest'})
+  if(!core.voiceActive())$('#composer')?.scrollIntoView({block:'nearest'})
   try{
    const response=await request('chat',JSON.stringify({messages:context(list)}),controller.signal)
    const answer=await stream(response,value=>{
@@ -148,12 +155,13 @@ const chat=(()=>{
     $('#partial').textContent=value
     if(bottom)follow()
    })
-   list.push({role:'assistant',content:answer})
+   list.push({role:'assistant',content:answer});core.reply(answer)
   }catch(e){
    if(retry&&previous)list.push(previous)
-   notice=controller.signal.aborted?(controller.signal.reason==='timeout'?'Request timed out. Try again.':'Generation stopped.'):friendly(e)
+   notice=e.message==='Sign in again with a fresh code.'?e.message:controller.signal.aborted?(controller.signal.reason==='timeout'?'Request timed out. Try again.':'Generation stopped.'):friendly(e)
+   if(!controller.signal.aborted||controller.signal.reason==='timeout'||e.message==='Sign in again with a fresh code.')core.requestFailed(notice)
   }finally{
-   clearTimeout(timer);pending=null;save();refresh()
+   clearTimeout(timer);pending=null;save();refresh();core.afterRequest()
   }
  }
  const friendly=e=>e instanceof TypeError||e instanceof SyntaxError?'Connection interrupted. Check your network and try again.':e.message
@@ -165,16 +173,18 @@ const chat=(()=>{
    try{await navigator.clipboard.writeText(active.messages[reply].content);notify('Copied')}
    catch{notify('Select the response and tap Copy.')}
   }
-  if(action==='stop')pending?.abort()
+  if(action==='stop')core.interrupt()
   if(pending||(!action&&thread===undefined))return
   if(action==='send'||action==='retry')return send(action==='retry')
   if(action==='history')return dialog('Conversations',history()||'<p>No conversations yet.</p>')
   if(action==='pair'){
+   if(locked)notify('History is unreadable. New replies will remain temporary.')
    const code=$('#pair').value.trim()
    $('#pair').value='';el.disabled=true
    try{
     const result=await (await request('pair',JSON.stringify({code}),AbortSignal.timeout(15000))).json()
-    token=result.token;expires=Date.now()+3599000
+    if(typeof result.token!=='string'||!/^[a-f0-9]{64}$/.test(result.token))throw Error('Sign-in did not return a valid session. Try again.')
+    token=result.token;expires=Date.now()+3599000;preview=[]
     expiry=setTimeout(()=>{forget();refresh()},3599000)
     notice=''
    }catch(err){notice=friendly(err)}
@@ -188,11 +198,27 @@ const chat=(()=>{
   }
   if(['new','delete'].includes(action)||thread!==undefined){
    if(action!=='delete'&&draft&&!confirm('Discard unsent message?'))return
-   active=threads[thread];notice='';draft='';modal.close()
+   active=threads[thread];notice='';draft='';preview=[];realtimeMessages=[];modal.close()
   }
   refresh()
  })
  window.visualViewport?.addEventListener('resize',fit)
  addEventListener('online',refresh);addEventListener('offline',refresh)
- return {view,mount,open}
+ async function sendText(text,fromVoice=false){
+  if(pending)return
+  draft=text.slice(0,4000);await send(false)
+ }
+ async function realtimeAvailable(){
+  if(!online())return false
+  try{const response=await fetch(workerOrigin+'/voice-status',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:'{}',signal:AbortSignal.timeout(5000)});return response.ok&&(await response.json()).enabled===true}catch{return false}
+ }
+ async function realtimeOffer(sdp,signal){
+  if(!online())throw Error('Connect with your owner code first.')
+  return (await request('realtime',JSON.stringify({sdp}),signal)).text()
+ }
+ function realtimeTranscript(role,text){
+  realtimeMessages.push({role,content:text});realtimeMessages=realtimeMessages.slice(-30);refresh()
+ }
+ function resetRealtime(){realtimeMessages=[]}
+ return {view,mount,open,refresh,sendText,busy:()=>!!pending,connected:()=>!!online(),cancel:()=>pending?.abort(),realtimeAvailable,realtimeOffer,realtimeTranscript,resetRealtime}
 })()

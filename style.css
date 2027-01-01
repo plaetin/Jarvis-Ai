@@ -114,3 +114,29 @@ dialog:has(#results) input{position:sticky;top:0;z-index:1}
 #pair{margin:12px 0}
 #chat .row .item{width:auto}
 .status:not(.connected):before{background:#a1acc1;box-shadow:none}
+
+/* The Core is the home interaction surface, not a decorative canvas. */
+#core{position:relative;text-align:center;max-width:650px;margin:0 auto}
+#orb-button.sky{display:block;width:min(100%,400px);height:clamp(206px,32svh,320px);margin:0 auto;pointer-events:auto;border-radius:50%;position:relative;isolation:isolate;touch-action:manipulation;overflow:visible}
+#orb-button canvas,#orb-button:before{width:min(100%,400px);height:100%;z-index:-1;pointer-events:none}
+#orb-button:before{background:radial-gradient(ellipse closest-side,#123d8a 0%,#09224b70 50%,transparent)}
+#core[data-phase="listening"] #orb-button:before,#core[data-phase="speaking"] #orb-button:before{background:radial-gradient(ellipse closest-side,#136487 0%,#0a384a80 50%,transparent)}
+#core[data-phase="error"] #orb-button:before{background:radial-gradient(ellipse closest-side,#8e501e 0%,#3d201580 50%,transparent)}
+#orb-button:focus-visible{outline-offset:-14px;outline-color:#8deeff}
+.core-mode{display:inline-block;color:#9ebee5;font-size:13px;letter-spacing:.05em}
+#core-state{font-size:25px;font-weight:600;letter-spacing:-.55px;color:#b4dcff;margin-top:5px}
+#core[data-phase="listening"] #core-state,#core[data-phase="speaking"] #core-state{color:#7ef5ff}
+#core[data-phase="error"] #core-state{color:#ffc477}
+#core-detail{min-height:22px;color:#a7b7cd;font-size:14px;margin:7px auto;overflow-wrap:anywhere}
+.core-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:16px}
+.core-actions .secondary{font-size:14px;padding:10px 14px}
+.core-transcript{margin:8px auto 0;justify-content:center}
+[hidden]{display:none!important}
+#chat{border:1px solid #293951;border-radius:20px;background:#0e1420;padding:15px;margin-top:20px}
+.chat-mode{padding:8px 10px;border:1px solid #344c6c;border-radius:9px;color:#acd6ff;font-size:14px}
+#chat .panel{padding:13px;margin:12px 0}
+#chat .bubble{overflow-wrap:anywhere}
+#core+.command,.command{margin-top:22px}
+.local-ai>summary{cursor:pointer}
+@media(max-height:500px){#orb-button.sky{height:163px}}
+@media(prefers-reduced-motion:reduce){#orb-button{transition:none}}

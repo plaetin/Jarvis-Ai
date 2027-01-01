@@ -34,3 +34,46 @@ assert.equal((await post('/chat',body)).status,429)
 assert.equal((await post('/logout','{}')).status,200)
 assert.equal((await post('/chat',body)).status,401)
 console.log('Worker checks passed')
+
+for(const name of ['Owner_password','OWNER_PASSWORD']){
+ for(const length of [0,15,16,20,24]){
+  const secret=crypto.randomUUID().slice(0,length)
+  const res=await worker.fetch(new Request(host+'/login'),{GATE:env.GATE,[name]:secret})
+  assert.equal(res.status,length<16?503:200)
+ }
+}
+console.log('Password configuration checks passed')
+
+// Realtime is fail-closed even when a key is present. No upstream call occurs
+// until an authenticated owner has an explicitly enabled server.
+const realFetch=globalThis.fetch
+let upstreamCalls=0
+globalThis.fetch=async(url,init)=>{
+ upstreamCalls++
+ assert.equal(url,'https://api.openai.com/v1/realtime/calls')
+ assert.equal(init.headers.Authorization,'Bearer test-only-key')
+ assert.equal(init.body.get('sdp'),'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n')
+ const session=JSON.parse(init.body.get('session'))
+ assert.equal(session.type,'realtime')
+ assert.equal(session.audio.input.turn_detection.interrupt_response,true)
+ return new Response('v=0\r\n',{status:200})
+}
+try{
+ const again=await post('/login','password='+env.OWNER_PASSWORD,host)
+ const code2=(await again.text()).match(/value="([a-f0-9]+)"/)[1]
+ token=(await (await post('/pair',JSON.stringify({code:code2}))).json()).token
+ const offer=JSON.stringify({sdp:'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'})
+ assert.equal((await (await post('/voice-status','{}')).json()).enabled,false)
+ env.OPENAI_API_KEY='test-only-key'
+ assert.equal((await post('/realtime',offer)).status,503)
+ assert.equal(upstreamCalls,0)
+ env.REALTIME_ENABLED='true'
+ assert.equal((await post('/realtime',offer,host)).status,403)
+ assert.equal((await post('/realtime','{}')).status,400)
+ assert.equal(upstreamCalls,0)
+ assert.equal((await (await post('/voice-status','{}')).json()).enabled,true)
+ assert.equal((await post('/realtime',offer)).status,200)
+ assert.equal((await post('/realtime',offer)).status,429)
+ assert.equal(upstreamCalls,1)
+ console.log('Realtime approval gate and mocked SDP checks passed')
+}finally{globalThis.fetch=realFetch}
