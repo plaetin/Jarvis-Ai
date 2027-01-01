@@ -72,9 +72,9 @@ export function route(messages){
 }
 async function generate(env,messages,signal){
  const {fast,role}=route(messages)
- const run=quick=>env.AI.run(quick?'@cf/swiss-ai/apertus-v1.5-8b':'@cf/google/gemma-4-26b-a4b-it',{
+ const run=quick=>env.AI.run(quick?'@cf/ibm-granite/granite-4.0-h-micro':'@cf/google/gemma-4-26b-a4b-it',{
   messages:[{role:'system',content:'You are JARVIS. Task: '+role+'. Answer directly. Never claim to access files or execute actions.'+(quick?' Use one or two sentences.':'')},...messages],
-  stream:true,max_completion_tokens:quick?192:1024
+  stream:true,[quick?"max_tokens":"max_completion_tokens"]:quick?192:1024
  },{signal})
  try{return await run(fast)}catch(e){
   if(!fast||signal.aborted||/quota|neuron|429|limit/i.test(e.message))throw e

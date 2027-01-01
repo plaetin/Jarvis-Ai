@@ -25,7 +25,8 @@ assert.equal((await post('/chat',body,host)).status,403)
 assert.equal((await post('/chat','{}')).status,400)
 env.AI={run(model,params){
  assert.equal(params.stream,true)
- assert.equal(params.max_completion_tokens,192)
+ assert.equal(model,"@cf/ibm-granite/granite-4.0-h-micro")
+ assert.equal(params.max_tokens,192)
  assert.deepEqual(params.messages.slice(1),messages)
  return new ReadableStream({start(c){c.close()}})
 }}
