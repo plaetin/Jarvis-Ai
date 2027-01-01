@@ -34,3 +34,12 @@ assert.equal((await post('/chat',body)).status,429)
 assert.equal((await post('/logout','{}')).status,200)
 assert.equal((await post('/chat',body)).status,401)
 console.log('Worker checks passed')
+
+for(const name of ['Owner_password','OWNER_PASSWORD']){
+ for(const length of [0,15,16,20,24]){
+  const secret=crypto.randomUUID().slice(0,length)
+  const res=await worker.fetch(new Request(host+'/login'),{GATE:env.GATE,[name]:secret})
+  assert.equal(res.status,length<16?503:200)
+ }
+}
+console.log('Password configuration checks passed')

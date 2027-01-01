@@ -74,7 +74,7 @@ export default {async fetch(req,env){
  const cors={...headers,'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS'}
  const fail=status=>new Response(null,{status,headers:cors})
  const ownerPassword=env.OWNER_PASSWORD??env.Owner_password
- if(typeof ownerPassword!=='string'||ownerPassword.length<24)return fail(503)
+ if(typeof ownerPassword!=='string'||ownerPassword.length<16)return fail(503)
  const gate=env.GATE.get(env.GATE.idFromName('owner'))
  const call=(action,value)=>gate.fetch('https://gate/check',{method:'POST',body:JSON.stringify({action,value})})
  try{
