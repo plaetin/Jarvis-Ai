@@ -1,10 +1,10 @@
 const origin='https://plaetin.github.io'
 const random=()=>crypto.randomUUID().replaceAll('-','')
 const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))
-const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
  'Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'"}
 function html(body,status=200){
- return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS sign in</title><style>body{color-scheme:dark;background:#080b12;color:white;font:17px system-ui;margin:12vh auto;padding:20px;max-width:420px}input,button{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:12px 0;border-radius:12px}button{background:#2767db;color:white}</style><h1>JARVIS</h1>'+body,{status,headers:{...headers,'Content-Type':'text/html;charset=utf-8'}})
+ return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS sign in</title><style>body{color-scheme:dark;background:#080b12;color:white;font:17px system-ui;margin:12vh auto;padding:20px;max-width:420px}input,button{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:12px 0;border-radius:12px}button{background:#2767db;color:white}</style><h1>JARVIS</h1>'+body,{status,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Disposition':'inline'}})
 }
 // One SQLite-backed object serializes checks across locations. Only fixed keys are stored.
 export class Gate {
@@ -72,7 +72,9 @@ function generate(env,messages,signal){
 export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,src=req.headers.get('Origin')
  const cors={...headers,'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS'}
- const fail=status=>new Response(null,{status,headers:cors})
+ const fail=status=>path==='/login'
+  ?html('<p>'+({403:'Open sign-in directly in Safari and try again.',503:'Owner sign-in is not configured.',429:'Please wait before trying again.'}[status]||'Unable to connect. Please try again.')+'</p><a href="/login">Back to sign-in</a>',status)
+  :new Response(null,{status,headers:cors})
  const ownerPassword=env.OWNER_PASSWORD??env.Owner_password
  if(typeof ownerPassword!=='string'||ownerPassword.length<16)return fail(503)
  const gate=env.GATE.get(env.GATE.idFromName('owner'))
