@@ -78,12 +78,90 @@ function home(){
  ${row('Recent projects','<a class="link" href="#projects">View all</a>')}
  ${recent.length?recent.map(card).join(''):`<button class="item empty" data-new="projects">${badge('plus')}<span>Create your first project<small>Keep ideas and plans together</small></span>${icon('next')}</button>`}`
 }
+// Chat lives in memory only. Start the model only on explicit request.
+let engine, deadline, busy=false, draft='', turns=[], info=''
+function chatPanel(){
+ return `<section class="panel">
+ <h2>On-device AI</h2>
+ <p>SmolLM2 · Best for short drafts. Answers can be wrong. First use downloads about 420 MB from Hugging Face and jsDelivr. Use Wi-Fi. Your chats stay on this device and reset on reload.</p>
+ <div id="thread" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+ <textarea id="ask" aria-label="Message JARVIS" maxlength="1000" placeholder="Give me three ideas for a short video…"></textarea>
+ <div id="progress" role="status"></div>
+ <div class="actions"><button class="primary" id="send"></button><button class="secondary" id="resetChat">Clear</button></div>
+ </section>
+ <section class="panel"><h2>Use ChatGPT</h2><p>Copy the message above, open ChatGPT, then paste and send there. Replies stay in ChatGPT.</p>
+ <div class="actions"><button class="secondary" id="copyAsk">Copy message</button><a class="secondary" target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">Open ChatGPT</a></div></section>
+ <button class="secondary" data-new="prompts">Save a prompt</button>
+ ${row('Saved here',link('prompts'))}${items('prompts','assistant').map(card).join('')}`
+}
+function paintChat(){
+ if(!$('#ask'))return
+ $('#progress').textContent=info
+ $('#send').textContent=busy?'Stop':engine?'Send':'Load AI & send'
+ $('#thread').innerHTML=turns.map(t=>'<strong>'+(t.role==='user'?'You':'JARVIS')+'</strong><p>'+esc(t.content)+'</p>').join('')
+}
+function stopAI(message){
+ clearTimeout(deadline)
+ engine?.terminate()
+ engine=null
+ busy=false
+ info=message
+ paintChat()
+}
+function attachChat(){
+ const input=$('#ask')
+ input.value=draft
+ input.oninput=()=>{draft=input.value}
+ function question(){
+  if(!draft.trim()){input.focus();notify('Enter a message first.');return ''}
+  return draft.trim()
+ }
+ $('#copyAsk').onclick=async()=>{
+  if(!question())return
+  try{await navigator.clipboard.writeText(draft);notify('Copied. Open ChatGPT and paste.')}
+  catch{input.focus();input.select();notify('Select Copy in the text menu.')}
+ }
+ $('#resetChat').onclick=()=>{turns=[];draft=input.value='';stopAI('')}
+ $('#send').onclick=()=>{
+  if(busy)return stopAI('Stopped.')
+  const content=question()
+  if(!content)return
+  input.blur()
+  busy=true
+  info=engine?'Thinking…':'Loading AI…'
+  paintChat()
+  const fail=()=>stopAI('Local AI could not run. Check Wi-Fi and available memory, retry, or use ChatGPT below.')
+  try{
+   const worker=engine??=new Worker('./ai-worker.js',{type:'module'})
+   worker.onerror=fail
+   const watch=()=>{clearTimeout(deadline);deadline=setTimeout(fail,180000)}
+   watch()
+   const message={role:'user',content}
+   worker.onmessage=({data})=>{
+    if(engine!==worker)return
+    if(data.failed)return fail()
+    if(data.status){watch();info=data.status;$('#progress')&&($('#progress').textContent=info);return}
+    clearTimeout(deadline)
+    turns=[...turns.slice(-10),message,{role:'assistant',content:data.answer}]
+    if(draft.trim()===content){draft='';if($('#ask'))$('#ask').value=''}
+    busy=false
+    info=''
+    paintChat()
+    $('#thread p:last-child')?.scrollIntoView({block:'center'})
+   }
+   worker.postMessage([...turns.slice(-2),message])
+  }catch{fail()}
+ }
+ paintChat()
+}
+
 function section(){
+ if(page==='assistant')return chatPanel()
  if(page==='more')return Object.keys(names).filter(k=>k!=='more').map(k=>link(k)).join('')
  if(page==='settings')return `<section class="panel"><h2>Appearance</h2><label><input type="checkbox" id="motion" ${state.motion?'checked':''}> Animate the orb</label><p>Respects Reduce Motion on your device.</p>
  <label><input type="checkbox" id="privateView" ${state.privateView?'checked':''}> Hide text previews</label><p>Show titles and dates without the contents of your drafts.</p></section>
  <section class="panel"><h2>Local storage</h2><p>Data stays in this browser or installed app. Clearing site data can erase it. Export a readable copy for safekeeping. There is no cloud sync or import.</p><button class="secondary" data-export>Export JSON</button></section>
- <p>JARVIS 1.0 · AI services disconnected</p>`
+ <p>JARVIS 1.1 · On-device AI available in Assistant</p>`
  if(kinds[page])return `<div class="actions"><button class="primary" data-new="${page}">${icon('plus')} New ${kinds[page]}</button>${page==='projects'?'<a href="#notes" class="secondary">Notes</a>':''}</div>
  <input type="search" aria-label="Search" placeholder="Search ${names[page].toLowerCase()}" id="filter"><div id="list"></div>`
  const [service,help,action,type]=studios[page]
@@ -105,6 +183,7 @@ function render(){
  const current=Object.hasOwn(tabs,page)?page:'more'
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<a href="#${k}" ${current===k?'aria-current="page"':''}>${icon(k)}${v}</a>`).join('')
  main.innerHTML=page==='home'?home():`<div class="row"><h1>${names[page]}</h1><button data-command class="secondary">Search</button></div>`+section()
+ if($('#ask'))attachChat()
  if($('canvas'))stopOrb=animateOrb($('canvas'),state.motion)
  if($('#filter')){$('#filter').oninput=filter;filter()}
  if(unreadable)main.insertAdjacentHTML('afterbegin','<p class="warning" role="alert">Saved data could not be read. Saving is paused to protect your records. Check site storage and reopen JARVIS.</p>')
@@ -141,12 +220,12 @@ function edit(type,item){
  const label={projects:'Project notes',notes:'Note',prompts:'Prompt'}[type]
  dialog((item?'Edit ':'New ')+kinds[type],`<form>
  <label>Title<input maxlength="100" required name="title" value="${esc(item?.title||'')}"></label>
- <label>${label}<textarea name="body" ${type==='projects'?'':'required'}>${esc(item?.body||'')}</textarea></label>
+ <label>${label}<textarea name="body" ${type==='projects'?'':'required'}>${esc(item?.body??(source==='assistant'?draft:''))}</textarea></label>
  <small>Stored on this device</small><div role="alert" class="error"></div>
  <div class="actions">${item?'<button type="button" class="secondary danger" data-delete>Delete</button>':''}
  <button type="button" class="secondary" data-copy>Copy</button><button class="primary">Save ${kinds[type]}</button></div></form>`)
  const form=$('form')
- hasChanges=()=>form.elements.title.value!==(item?.title||'')||form.elements.body.value!==(item?.body||'')
+ hasChanges=()=>form.elements.title.value!==(item?.title||'')||form.elements.body.value!==(item?.body??(source==='assistant'?draft:''))
  form.oninput=()=>{$('.error').textContent='';$('[data-copy]').textContent='Copy'}
  function stale(){
   if(unreadable||item&&state.items.find(i=>i.id===item.id)?.time!==item.time){
@@ -182,7 +261,7 @@ function commands(){
   const q=field.value.trim().toLowerCase()
   const actions=Object.entries(kinds).filter(([,v])=>('new '+v).includes(q)).map(([k,v])=>`<button class="item" data-new="${k}">${badge('plus')}<span>New ${v}</span></button>`)
   const pages=Object.keys(names).filter(k=>names[k].toLowerCase().includes(q)).map(k=>link(k))
-  $('#results').innerHTML=[...actions,...pages,...state.items.filter(i=>matches(i,q)).map(card)].join('')||'<p class="panel">No local matches. AI chat is unavailable.</p>'
+  $('#results').innerHTML=[...actions,...pages,...state.items.filter(i=>matches(i,q)).map(card)].join('')||'<p class="panel">No local matches. Open Assistant to chat.</p>'
  }
  field.oninput=search
  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#results .item')?.click()}}
@@ -218,3 +297,4 @@ if('serviceWorker' in navigator){
   })
  }).catch(()=>notify('Offline caching unavailable'))
 }
+

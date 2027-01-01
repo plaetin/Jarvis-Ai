@@ -18,7 +18,7 @@ frame.onload=async()=>{
    await tick()
    check(find('main h1')&&w.document.documentElement.scrollWidth<=width,route+' width '+width)
    if(['assistant','image','video','app','agents'].includes(route)){
-    check(find('.panel').innerText.includes('future AI'),'AI disclosure')
+    check(find('.panel').innerText.includes(route==='assistant'?'On-device AI':'future AI'),'AI disclosure')
     click('main [data-new]');check(find('dialog').open,'draft');click('[data-close]')
    }
   }
@@ -92,7 +92,7 @@ frame.onload=async()=>{
  check(!JSON.parse(localStorage.getItem('jarvis.v1')).motion,'motion')
  await w.navigator.serviceWorker.ready
  document.title="Caching"; const keys=await caches.keys()
- check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===9,'cached assets')
+ check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===10,'cached assets')
  document.title='ReadyOffline'; await new Promise(resolve=>setTimeout(resolve,4000))
  await new Promise(resolve=>{frame.onload=resolve;frame.src='./Jarvis-Ai/?offline#projects'})
  check(find('#list strong').innerText.includes('projects'),'persistence')
@@ -100,3 +100,4 @@ frame.onload=async()=>{
  }catch(e){document.title='FAIL '+e.message+' '+e.stack}
 }
 </script>
+
