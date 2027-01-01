@@ -1,6 +1,6 @@
 'use strict'
 // Public deployment origin only. Leave blank until the Worker is provisioned.
-const workerOrigin=''
+const workerOrigin='https://jarvis-owner-chat.coltonrogers41.workers.dev'
 const chat=(()=>{
  const key='jarvis.chats.v1'
  let threads=[],active,draft='',token='',expires=0,pending=null,notice='',locked=false,expiry
