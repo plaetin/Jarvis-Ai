@@ -26,7 +26,7 @@ window.studio=(()=>{
  <div class="tools"><button data-op="enhance">Toggle voice filter</button><button data-op="silence">Cut silence</button><button data-op="highlights">Find highlights</button></div>
  <label>Music you can use<input id="music" type=file accept="audio/*"></label><label>Music volume<input id="gain" type=range min=0 max=1 step=.05></label>
  <label>Sound effect at clip start<input id="effect" type=file accept="audio/*"></label>
- <button data-op="clearMusic">Remove music</button></details>
+ <button data-op="beats">Align cuts to music</button><button data-op="clearMusic">Remove music</button></details>
  <details><summary>Local projects</summary><input id="name" placeholder="Project name"><div class="tools"><button data-op="save">Save with media</button><button data-op="load">Load by name</button><button data-op="reset">New timeline</button></div><small>Saved media uses device storage. Keep original files.</small></details>`
  const $=s=>root.querySelector('#'+s),canvas=$('screen'),ctx=canvas.getContext('2d'),status=t=>$('status').textContent=t
  let state={clips:[],quality:720,aspect:'auto',gain:.25,subs:[]},index=0,undo=[],redo=[],busy=false,cancel=false,url,ac,rev=0
@@ -89,7 +89,7 @@ window.studio=(()=>{
   }))
   for(const f of fields)$(f).disabled=!c
   for(const f of ['aspect','quality','gain'])$(f).value=state[f]
-  if(!c){release(still);ctx.clearRect(0,0,canvas.width,canvas.height);status('Add videos to begin.');return}
+  if(!c){release(still);ctx.clearRect(0,0,canvas.width,canvas.height);return}
   for(const f of fields)$(f).value=c[f]
   $('seek').min=c.a;$('seek').max=c.b;$('seek').value=c.a
   $('clock').textContent=c.a.toFixed(2)+'s · '+total().toFixed(2)+'s total'+(c.enhance?' · Voice filter':'')
@@ -175,16 +175,18 @@ window.studio=(()=>{
    if(music)music.loop=true
    let offset=0
    const prepare=async c=>{
-    const v=await source(c.file,c.volume,c.enhance);await seek(v,c.a);v.playbackRate=c.rate
+    const v=await source(c.file,c.volume,c.enhance)
+    v.muted=true;await v.play();v.pause();await seek(v,c.a);v.playbackRate=c.rate;v.muted=false
     return [v,c.effect?await source(c.effect,1):null]
    }
    let next=prepare(state.clips[0])
    for(const [i,c] of state.clips.entries()){
     const [v,fx]=await next;check()
-    if(state.clips[i+1]){next=prepare(state.clips[i+1]);next.catch(()=>{})}
+    if(state.clips[i+1]){next=prepare(state.clips[i+1]);next.catch(()=>{});if(i===0)await next}
     draw(v,c,0,offset)
-    if(!i){recorder?.start(1000);if(music)await music.play()}
+
     await Promise.all([v.play(),fx?.play()])
+    if(!i){draw(v,c,0,0);recorder?.start();if(music)await music.play()}
     let last=-1,changed=performance.now()
     while(true){
      check();if(problem)throw problem
@@ -197,7 +199,7 @@ window.studio=(()=>{
      if(v.ended||v.currentTime>=c.b)break
      await new Promise(requestAnimationFrame)
     }
-    v.pause();fx?.pause();release(v);if(fx)release(fx);offset+=len(c)
+    v.pause();fx?.pause();offset+=len(c);if(i+1<state.clips.length){release(v);if(fx)release(fx)}
    }
    if(render){
     recorder.stop();await ended;if(problem)throw problem
@@ -260,6 +262,30 @@ window.studio=(()=>{
    else{const span=(c.b-c.a)*seconds/sum;c.a=Math.max(c.a,Math.min(c.b-span,(c.at??(c.a+span/2))-span/2));c.b=c.a+span}
   }
  }
+ async function beats(){
+  if(!state.music||state.music.size>16000000)throw Error('Choose a music file under 16 MB.')
+  await audio()
+  const buf=await ac.decodeAudioData(await state.music.arrayBuffer()),data=buf.getChannelData(0),size=Math.round(buf.sampleRate*.025)
+  const peaks=[]
+  let prev=0
+  for(let i=0;i<data.length;i+=size){
+   let energy=0
+   for(let j=i;j<Math.min(data.length,i+size);j+=5)energy+=data[j]**2
+   peaks.push(Math.max(0,energy-prev));prev=energy
+  }
+  let time=0
+  for(let i=0;i<state.clips.length-1;i++){
+   const c=state.clips[i],next=state.clips[i+1],end=time+len(c),center=Math.round((end%buf.duration)/.025)
+   let best=0,shift=0
+   for(let j=-8;j<=8;j++){
+    const score=peaks[center+j]/(1+.1*Math.abs(j))
+    if(score>best&&len(c)+j*.025>.2&&len(next)-j*.025>.2){best=score;shift=j*.025}
+   }
+   const a=(c.b-c.a)/(len(c)+shift),b=(next.b-next.a)/(len(next)-shift)
+   if(a>=.25&&a<=4&&b>=.25&&b<=4){c.rate=a;next.rate=b}
+   time+=len(c)
+  }
+ }
  function local(q){
   const list=[],s=q.toLowerCase(),n=s.match(/(\d+(?:\.\d+)?)\s*[- ]?\s*(?:sec|s\b)/)
   if(/remove|delete/.test(s)){const k=s.match(/(?:clip\s*)?(\d+)|first|second|third|fourth/);if(k)list.push(['remove',Number(k[1])||['','first','second','third','fourth'].indexOf(k[0])])}
@@ -273,6 +299,7 @@ window.studio=(()=>{
   if(/slow motion/.test(s))list.push(['speed',.5])
   if(/mute|remove audio/.test(s))list.push(['mute'])
   if(n)list.push(['duration',+n[1]])
+  if(/sync|beat/.test(s)&&state.music)list.push(['beats'])
   if(/caption|subtitle/.test(s))list.push(['captions'])
   return list
  }
@@ -282,6 +309,7 @@ window.studio=(()=>{
   for(const [op,n] of ops){
    const clips=state.clips
    if(op==='remove'&&Number.isInteger(n)&&clips[n-1])clips.splice(n-1,1)
+   else if(op==='beats')await beats()
    else if(op==='duration')duration(Number(n))
    else if(['vertical','wide','square'].includes(op))state.aspect={vertical:'0.5625',wide:'1.77777778',square:'1'}[op]
    else if(op==='silence'||op==='highlights'){
@@ -342,7 +370,7 @@ window.studio=(()=>{
   const cut=+$('seek').value
   if(op==='split'&&(cut<=c.a+.05||cut>=c.b-.05))return status('Move the playhead inside the clip.')
   if(op==='reset'&&!confirm('Clear this timeline? Saved projects stay on this device.'))return
-  if(['plan','apply','silence','highlights'].includes(op))return task(async()=>{
+  if(['plan','apply','silence','highlights','beats'].includes(op))return task(async()=>{
    abort=new AbortController()
    let ops
    if(op==='plan'){
@@ -364,11 +392,12 @@ window.studio=(()=>{
  root.onclick=e=>{const op=e.target.closest('[data-op]')?.dataset.op;if(op&&!busy)act(op).catch(e=>status(e.message))}
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)$('cancel').click()})
  if(new URLSearchParams(location.search).has('check')){
-  const test=document.createElement('button');test.textContent='Run export verification'
+  const test=document.createElement('button');test.className='secondary';test.textContent='Run export verification'
   root.prepend(test)
   test.onclick=()=>task(async()=>{
    await audio()
    if(current())throw Error('Use an empty timeline.')
+   status('Creating two test clips…')
    const files=await import('./fixtures.js')
    await add(files.clips())
    state.clips[0].a=.25;state.clips[0].b=1.25;state.clips[1].b=1
@@ -376,11 +405,16 @@ window.studio=(()=>{
    const v=root.querySelector('video')
    if(v.readyState<2)await wait(v,'loadeddata')
    const samples=[]
-   for(const t of [.4,1.5]){
-    await seek(v,t);ctx.drawImage(v,0,0)
+   v.muted=true;await v.play()
+   const deadline=performance.now()+8000
+   while(!v.ended&&performance.now()<deadline){
+    ctx.drawImage(v,0,0)
     const pixel=ctx.getImageData(60,60,1,1).data
-    samples.push(pixel[0]>180?'red':pixel[2]>180?'blue':'other')
+    const color=pixel[0]>180?'red':pixel[2]>180?'blue':null
+    if(color&&samples.at(-1)!==color)samples.push(color)
+    await new Promise(requestAnimationFrame)
    }
+   v.muted=false
    status('Decoded '+samples.join(' → ')+' · '+v.duration.toFixed(2)+'s · '+$('download a').download.split('.').pop())
   })
  }
