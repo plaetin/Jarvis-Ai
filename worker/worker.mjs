@@ -2,9 +2,10 @@ const origin='https://plaetin.github.io'
 const random=()=>crypto.randomUUID().replaceAll('-','')
 const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
- 'Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'"}
-function html(body,status=200){
- return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS sign in</title><style>body{color-scheme:dark;background:#080b12;color:white;font:17px system-ui;margin:12vh auto;padding:20px;max-width:420px}input,button{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:12px 0;border-radius:12px}button{background:#2767db;color:white}</style><h1>JARVIS</h1>'+body,{status,headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Disposition':'inline'}})
+ 'Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors https://plaetin.github.io; style-src 'unsafe-inline'"}
+function html(body,status=200,nonce=''){
+ const policy=headers['Content-Security-Policy']+(nonce?"; script-src 'nonce-"+nonce+"'":"")
+ return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS sign in</title><style>body{color-scheme:dark;background:#080b12;color:white;font:17px system-ui;margin:12vh auto;padding:20px;max-width:420px}input,button{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:12px 0;border-radius:12px}button{background:#2767db;color:white}</style><h1>JARVIS</h1>'+body,{status,headers:{...headers,'Content-Security-Policy':policy,'Content-Type':'text/html; charset=utf-8','Content-Disposition':'inline'}})
 }
 // One SQLite-backed object serializes checks across locations. Only fixed keys are stored.
 export class Gate {
@@ -81,12 +82,18 @@ export default {async fetch(req,env){
  const call=(action,value)=>gate.fetch('https://gate/check',{method:'POST',body:JSON.stringify({action,value})})
  try{
   if(path==='/login'){
+   const inline=url.searchParams.get('inline')==='1'
+   if(req.method==='GET'&&inline)return html('<form method="post"><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label><button>Connect JARVIS</button></form>')
    if(req.method==='GET')return html('<form method="post"><label>Owner password<input type="password" name="password" required autocomplete="current-password"></label><button>Get connection code</button></form>')
    if(src!==url.origin||req.method!=='POST')return fail(403)
    if(!(await call('login')).ok)return html('Too many attempts. Try again in a minute.',429)
    const password=new URLSearchParams(await body(req,2048)).get('password')||''
    if(!crypto.subtle.timingSafeEqual(await digest(password),await digest(ownerPassword)))return html('Sign-in failed. Go back and try again.',401)
    const {code}=await (await call('issue')).json()
+   if(inline){
+    const nonce=random()
+    return html(`<p>Connecting…</p><script nonce="${nonce}">parent.postMessage({type:'jarvis-pair',code:'${code}'},'${origin}')</script>`,200,nonce)
+   }
    return html('<p>Copy this single-use code and paste it into JARVIS within two minutes. Keep it private.</p><input aria-label="Connection code" readonly value="'+code+'">')
   }
   if(src!==origin||!['/pair','/chat','/logout'].includes(path))return fail(403)
@@ -112,3 +119,4 @@ export default {async fetch(req,env){
   return new Response(stream,{headers:{...cors,'Content-Type':'text/event-stream'}})
  }catch(e){return fail(/quota|neuron|429|limit/i.test(e.message)?429:502)}
 }}
+

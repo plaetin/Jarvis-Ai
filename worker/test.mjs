@@ -43,3 +43,11 @@ for(const name of ['Owner_password','OWNER_PASSWORD']){
  }
 }
 console.log('Password configuration checks passed')
+
+const inline=await post('/login?inline=1','password='+env.OWNER_PASSWORD,host)
+assert.equal(inline.status,200)
+const markup=await inline.text()
+assert.ok(markup.includes('parent.postMessage')&&!markup.includes(env.OWNER_PASSWORD))
+assert.ok(inline.headers.get('content-security-policy').includes('nonce-'+markup.match(/nonce="([^"]+)"/)[1]))
+assert.equal((await post('/login?inline=1','password='+env.OWNER_PASSWORD,origin)).status,403)
+console.log('Embedded form passed')
