@@ -161,7 +161,7 @@ window.studio=(()=>{
   }
   try{
    if(render){
-    const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>window.MediaRecorder?.isTypeSupported(m))
+    const mime=(/Apple/.test(navigator.vendor)?['video/mp4','video/webm']:['video/webm;codecs=vp8,opus','video/mp4','video/webm']).find(m=>window.MediaRecorder?.isTypeSupported(m))
     if(!mime||!canvas.captureStream)throw Error('Recording unavailable in this browser.')
     const bits=Math.round(Math.max(4500000,canvas.width*canvas.height*5))
     if(bits*total()/8>350e6)throw Error('Choose a lower resolution or shorter timeline to protect memory.')
@@ -194,6 +194,7 @@ window.studio=(()=>{
      if(t!==last){last=t;changed=performance.now()}
      if(performance.now()-changed>6000)throw Error('Playback stalled. Try a smaller clip.')
      draw(v,c,t,offset+t)
+     stream?.getVideoTracks()[0]?.requestFrame?.()
      $('status').textContent=(render?'Exporting ':'Preview ')+(i+1)+' / '+state.clips.length+' · '+(offset+t).toFixed(1)+'s'
      $('status').nextElementSibling.value=(offset+t)/total()
      if(v.ended||v.currentTime>=c.b)break
@@ -202,12 +203,13 @@ window.studio=(()=>{
     v.pause();fx?.pause();offset+=len(c);if(i+1<state.clips.length){release(v);if(fx)release(fx)}
    }
    if(render){
+    await new Promise(requestAnimationFrame)
     recorder.stop();await ended;if(problem)throw problem
     const blob=new Blob(chunks,{type:recorder.mimeType})
     if(!blob.size)throw Error('No video recorded.')
     if(url)URL.revokeObjectURL(url)
     url=URL.createObjectURL(blob)
-    const a=document.createElement('a');a.href=url;a.download='JARVIS-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');a.className='primary';a.textContent='Save video · '+canvas.width+' × '+canvas.height
+    const a=document.createElement('a');a.href=url;a.download='JARVIS-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');a.className='primary';a.textContent='Save last export · '+canvas.width+' × '+canvas.height
     const player=video();player.controls=true;player.src=url
     $('download').replaceChildren(player,a)
     status('Export ready · '+(blob.size/1e6).toFixed(2)+' MB')
@@ -408,14 +410,14 @@ window.studio=(()=>{
    v.muted=true;await v.play()
    const deadline=performance.now()+8000
    while(!v.ended&&performance.now()<deadline){
-    ctx.drawImage(v,0,0)
+    ctx.drawImage(v,0,0,canvas.width,canvas.height)
     const pixel=ctx.getImageData(60,60,1,1).data
     const color=pixel[0]>180?'red':pixel[2]>180?'blue':null
     if(color&&samples.at(-1)!==color)samples.push(color)
     await new Promise(requestAnimationFrame)
    }
    v.muted=false
-   status('Decoded '+samples.join(' → ')+' · '+v.duration.toFixed(2)+'s · '+$('download a').download.split('.').pop())
+   status('Decoded '+samples.join(' → ')+' · '+(Number.isFinite(v.duration)?v.duration:v.currentTime).toFixed(2)+'s · '+$('download a').download.split('.').pop())
   })
  }
  return {mount(el){el.append(root)},stop(){if(busy)$('cancel').click();root.classList.remove('wide');root.querySelector('video')?.pause()}}
