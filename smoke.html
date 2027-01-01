@@ -17,7 +17,7 @@ frame.onload=async()=>{
    w.location.hash=route
    await tick()
    check(find('main h1')&&w.document.documentElement.scrollWidth<=width,route+' width '+width)
-   if(['image','video','app','agents'].includes(route)){
+   if(['image','app','agents'].includes(route)){
     check(find('.panel').innerText.includes('future AI'),'AI UI')
     click('main [data-new]');check(find('dialog').open,'draft');click('[data-close]')
    }
@@ -97,7 +97,7 @@ frame.onload=async()=>{
  check(!JSON.parse(localStorage.getItem('jarvis.v1')).motion,'motion')
  await w.navigator.serviceWorker.ready
  document.title="Caching"; const keys=await caches.keys()
- check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===13,'cached assets')
+ check((await (await caches.open(keys.find(k=>k.startsWith('jarvis-shell')))).keys()).length===14,'cached assets')
  document.title='ReadyOffline'; await new Promise(resolve=>setTimeout(resolve,4000))
  await new Promise(resolve=>{frame.onload=resolve;frame.src='./Jarvis-Ai/?offline#projects'})
  check(find('#list strong').innerText.includes('projects'),'persistence')

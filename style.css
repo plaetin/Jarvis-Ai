@@ -140,3 +140,23 @@ dialog:has(#results) input{position:sticky;top:0;z-index:1}
 .local-ai>summary{cursor:pointer}
 @media(max-height:500px){#orb-button.sky{height:163px}}
 @media(prefers-reduced-motion:reduce){#orb-button{transition:none}}
+
+#studio{--cyan:#76dfff;background:#090e16;border:1px solid #243345;border-radius:22px;padding:14px;overflow-wrap:anywhere}
+#studio.wide{position:fixed;inset:0;z-index:8;overflow:auto;border-radius:0;padding:calc(12px + env(safe-area-inset-top)) 5vw calc(28px + env(safe-area-inset-bottom))}
+#studio canvas,#studio video{display:block;position:static;width:100%;height:auto;max-height:42dvh;object-fit:contain;background:#020407;border-radius:14px;margin:12px 0}
+#studio .tools,#studio .fields{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+#studio .fields label{flex:1;min-width:68px}
+#studio button,#studio select,#studio .primary{flex:auto;min-height:44px;padding:9px;border-radius:12px;font:600 13px system-ui;background:#152234;color:#dcecff;border:1px solid #294159;touch-action:manipulation}
+#studio button:disabled{opacity:.42}
+#studio .primary,#studio [data-op=export]{background:linear-gradient(132deg,#1462dc,#067ea6);color:white}
+#studio #timeline{display:flex;gap:6px;overflow:auto;padding:6px 0}
+#timeline button{flex:0 0 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:linear-gradient(145deg,#16334d,#12213a);min-height:64px}
+#timeline .selected{border-color:var(--cyan);color:var(--cyan)}
+#studio #status,#studio output{color:var(--cyan);font-size:13px}
+#studio progress{width:100%;height:5px;accent-color:var(--cyan)}
+#studio label{display:block;font-size:13px;color:#aabbce;margin:6px 0}
+#studio .tools label{margin:0;text-align:center;line-height:24px}
+#studio input{min-width:0;max-width:100%;accent-color:#4cc8fb;padding:9px}
+#studio input[type=range]{padding:0;height:28px}
+#studio summary{padding:15px 0;font-weight:600;cursor:pointer}
+#studio details{border-top:1px solid #253349}

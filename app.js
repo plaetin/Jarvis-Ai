@@ -155,6 +155,7 @@ function attachChat(){
 }
 
 function section(){
+ if(page==='video')return '<div id="workspace"></div><details class="panel"><summary>Video plans</summary><button class="secondary" data-new="projects">Create video project</button>'+items('projects','video').map(card).join('')+'</details>'
  if(page==='assistant')return ''
  if(page==='more')return Object.keys(names).filter(k=>k!=='more'&&k!=='assistant').map(k=>link(k)).join('')
  if(page==='settings')return `<section class="panel"><h2>Appearance</h2><label><input type="checkbox" id="motion" ${state.motion?'checked':''}> Animate the orb</label><p>Respects Reduce Motion on your device.</p>
@@ -183,9 +184,14 @@ function render(){
  const current=Object.hasOwn(tabs,page)?page:'more'
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<a href="#${k}" ${current===k?'aria-current="page"':''}>${icon(k)}${v}</a>`).join('')
  main.innerHTML=page==='home'?home():`<div class="row"><h1>${names[page]}</h1><button data-command class="secondary">Search</button></div>`+section()
+ if(page==='video'){
+  const host=$('#workspace')
+  if(window.studio)studio.mount(host)
+  else import('./studio.js').then(()=>studio.mount(host)).catch(()=>host.textContent='Editor failed to load. Reopen online.')
+ }else window.studio?.stop()
  chat.mount()
  if($('#ask'))attachChat()
- if($('canvas')){stopOrb=animateOrb($('canvas'),state.motion,core.visual);core.mount()}
+ if(page==='home'&&$('canvas')){stopOrb=animateOrb($('canvas'),state.motion,core.visual);core.mount()}
  if($('#filter')){$('#filter').oninput=filter;filter()}
  if(unreadable)main.insertAdjacentHTML('afterbegin','<p class="warning" role="alert">Saved data could not be read. Saving is paused to protect your records. Check site storage and reopen JARVIS.</p>')
  for(const input of main.querySelectorAll('input[type=checkbox]')){
@@ -313,3 +319,4 @@ if('serviceWorker' in navigator){
   })
  }).catch(()=>notify('Offline caching unavailable'))
 }
+

@@ -235,6 +235,14 @@ const chat=(()=>{
   realtimeMessages.push({role,content:text});realtimeMessages=realtimeMessages.slice(-30);refresh()
  }
  function resetRealtime(){realtimeMessages=[]}
- return {view,mount,open,refresh,sendText,busy:()=>!!pending,connected:()=>!!online(),cancel:()=>pending?.abort(),realtimeAvailable,realtimeOffer,realtimeTranscript,resetRealtime}
+ async function editPlan(q,durations,signal){
+  if(!online())throw Error('Sign in with the Home orb first.')
+  if(!q.trim()||q.length>1000)throw Error('Enter an edit up to 1000 characters.')
+  const content='Plan a video edit. Output ONLY JSON array of operations e.g. [["vertical"],["cinema"],["duration",30]]. Allowed: vertical,wide,square,cinema,mute,highlights,silence,captions,remove (one-based clip),speed (0.25-4),fade (seconds 0-2),duration (target seconds last). Unsupported request: []. Clip lengths: '+JSON.stringify(durations.slice(0,80).map(Math.round))+' Instruction: '+q
+  const r=await request('chat',JSON.stringify({messages:[{role:'user',content}]}),signal)
+  const answer=await stream(r,()=>{})
+  return JSON.parse(answer.slice(answer.indexOf('['),answer.lastIndexOf(']')+1))
+ }
+ return {editPlan,view,mount,open,refresh,sendText,busy:()=>!!pending,connected:()=>!!online(),cancel:()=>pending?.abort(),realtimeAvailable,realtimeOffer,realtimeTranscript,resetRealtime}
 })()
 
