@@ -64,11 +64,22 @@ export function validate(messages){
   return {role,content}
  })
 }
-function generate(env,messages,signal){
- return env.AI.run('@cf/google/gemma-4-26b-a4b-it',{
-  messages:[{role:'system',content:'You are JARVIS, a concise personal text assistant. Give clear practical answers. You cannot access files, browse or take actions.'},...messages],
-  stream:true,max_completion_tokens:1024
+export function route(messages){
+ const q=messages.at(-1).content
+ const task=[['coding',/code|debug|program|javascript|python|function/i],['review',/review|audit|critique/i],['voiceover',/voiceover|narrat/i],['scriptwriter',/script|storyboard/i],['director',/creative|cinematic|concept|prompt/i],['video planning',/video|clip|timeline/i]].find(([,re])=>re.test(q))
+ const fast=!task&&q.length<120&&!/explain|reason|compare|analy|detail|plan|math|solve|proof|calculate|step|why|\d.*\d/i.test(q)&&messages.length<=5
+ return {fast,role:task?.[0]||(fast?'conversation':'reasoning')}
+}
+async function generate(env,messages,signal){
+ const {fast,role}=route(messages)
+ const run=quick=>env.AI.run(quick?'@cf/swiss-ai/apertus-v1.5-8b':'@cf/google/gemma-4-26b-a4b-it',{
+  messages:[{role:'system',content:'You are JARVIS. Task: '+role+'. Answer directly. Never claim to access files or execute actions.'+(quick?' Use one or two sentences.':'')},...messages],
+  stream:true,max_completion_tokens:quick?192:1024
  },{signal})
+ try{return await run(fast)}catch(e){
+  if(!fast||signal.aborted||/quota|neuron|429|limit/i.test(e.message))throw e
+  return run(false)
+ }
 }
 export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,src=req.headers.get('Origin')
@@ -116,7 +127,7 @@ export default {async fetch(req,env){
   if(!check.ok||path==='/logout')return fail(check.status)
   const stream=await generate(env,messages,req.signal)
   if(!stream?.getReader)return fail(502)
-  return new Response(stream,{headers:{...cors,'Content-Type':'text/event-stream'}})
+  return new Response(stream,{headers:{...cors,'Content-Type':'text/event-stream','Cache-Control':'no-store, no-transform'}})
  }catch(e){return fail(/quota|neuron|429|limit/i.test(e.message)?429:502)}
 }}
 
