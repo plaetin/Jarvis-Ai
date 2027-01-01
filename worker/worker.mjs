@@ -73,7 +73,8 @@ export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,src=req.headers.get('Origin')
  const cors={...headers,'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS'}
  const fail=status=>new Response(null,{status,headers:cors})
- if(!env.OWNER_PASSWORD||env.OWNER_PASSWORD.length<24)return fail(503)
+ const ownerPassword=env.OWNER_PASSWORD??env.Owner_password
+ if(typeof ownerPassword!=='string'||ownerPassword.length<24)return fail(503)
  const gate=env.GATE.get(env.GATE.idFromName('owner'))
  const call=(action,value)=>gate.fetch('https://gate/check',{method:'POST',body:JSON.stringify({action,value})})
  try{
@@ -82,7 +83,7 @@ export default {async fetch(req,env){
    if(src!==url.origin||req.method!=='POST')return fail(403)
    if(!(await call('login')).ok)return html('Too many attempts. Try again in a minute.',429)
    const password=new URLSearchParams(await body(req,2048)).get('password')||''
-   if(!crypto.subtle.timingSafeEqual(await digest(password),await digest(env.OWNER_PASSWORD)))return html('Sign-in failed. Go back and try again.',401)
+   if(!crypto.subtle.timingSafeEqual(await digest(password),await digest(ownerPassword)))return html('Sign-in failed. Go back and try again.',401)
    const {code}=await (await call('issue')).json()
    return html('<p>Copy this single-use code and paste it into JARVIS within two minutes. Keep it private.</p><input aria-label="Connection code" readonly value="'+code+'">')
   }
