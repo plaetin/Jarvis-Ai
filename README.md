@@ -37,7 +37,7 @@ On Home, open Type to JARVIS, expand Connect JARVIS, and open Owner sign-in in a
 
 Fixed UTC windows allow six sends per minute and 60 per day, with 1,024 output tokens per call. Cloudflare account quotas can stop requests sooner. The provider adapter is generate() in worker/worker.mjs. Return a compatible SSE stream when replacing it. No billing is required. Test a real response, follow-up, cancellation, offline reopening and reconnect on the target device before rollout. Close all app windows after the updated shell downloads and reopen without uninstalling or clearing site data.
 
-The optional on-device model remains available under Home → Optional on-device AI. The local model downloads about 420 MB on first use. Its conversation stays in memory only. Cache v5 includes the orb and Realtime transport. The separate Assistant tab and external ChatGPT chat link were removed.
+The optional on-device model remains available under Home → Optional on-device AI. The local model downloads about 420 MB on first use. Its conversation stays in memory only. Cache v6 includes the orb and Realtime transport. The separate Assistant tab and external ChatGPT chat link were removed.
 
 
 ## JARVIS Core · home interaction
@@ -47,7 +47,7 @@ Tap the orb to start a voice session, or use Type to JARVIS to type on the same 
 - **Connected:** Cloudflare Workers AI is the existing text provider. Where Web Speech recognition and speech synthesis are available, browser voice captures a spoken turn, sends its transcript to the existing text endpoint, speaks the returned reply, and listens for another turn. This is turn-based, not full-duplex Realtime. Recognition may be processed by the device/browser speech provider. Some Safari/iPhone Home Screen environments do not support recognition or reliable autoplay; text fallback remains accessible. Browser speech events drive the free-mode animation, rather than raw audio levels.
 - **Signed out:** demo sends an explicit explanatory notice, not generated AI. Demo records are temporary; signed-in chat history and saved projects/notes retain their existing storage keys.
 - A legacy #assistant URL lands on Home; searches and saved prompts now open the inline Home chat. The existing separate owner sign-in page is used only to authenticate; no external assistant chat window is opened.
-- New service worker cache v5 is installed when the updated app loads. Close all JARVIS windows and reopen; don't uninstall or clear site data.
+- New service worker cache v6 is installed when the updated app loads. Close all JARVIS windows and reopen; don't uninstall or clear site data.
 
 ### Optional OpenAI Realtime — prepared, NOT enabled
 
@@ -59,4 +59,6 @@ Official implementation guide: https://developers.openai.com/api/docs/guides/voi
 
 ### Core verification
 
-Run `node tests/core.test.mjs`, `node tests/chat.test.mjs`, `node tests/realtime.test.mjs`, and `node worker/test.mjs` (Node 24). Tests use mocked browser audio and network APIs. The local smoke page has been adapted for the home-only navigation and v5 cache, but still needs a browser run. Run it on localhost, then verify touch/keyboard behavior, microphone permission and voice playback in Safari and the installed iPhone web app.
+Run `node tests/core.test.mjs`, `node tests/chat.test.mjs`, `node tests/realtime.test.mjs`, and `node worker/test.mjs` (Node 24). Tests use mocked browser audio and network APIs. The local smoke page has been adapted for the home-only navigation and v6 cache, but still needs a browser run. Run it on localhost, then verify touch/keyboard behavior, microphone permission and voice playback in Safari and the installed iPhone web app.
+
+If an old app shell remains visible after Pages updates, open refresh.html from the same browser, tap Update now, wait for “Update ready”, then Open JARVIS. This replaces the offline files only. It does not clear localStorage or user records.

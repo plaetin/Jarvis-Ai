@@ -160,7 +160,7 @@ function section(){
  if(page==='settings')return `<section class="panel"><h2>Appearance</h2><label><input type="checkbox" id="motion" ${state.motion?'checked':''}> Animate the orb</label><p>Respects Reduce Motion on your device.</p>
  <label><input type="checkbox" id="privateView" ${state.privateView?'checked':''}> Hide text previews</label><p>Show titles and dates without the contents of your drafts.</p></section>
  <section class="panel"><h2>Local storage</h2><p>Data stays in this browser or installed app. Clearing site data can erase it. Export a readable copy for safekeeping. There is no cloud sync or import.</p><button class="secondary" data-export>Export JSON</button></section>
- <p>JARVIS 2 · See Home for AI status</p>`
+ <section class="panel"><h2>App updates</h2><p>If the dashboard looks outdated, refresh the offline app shell without clearing your saved data.</p><a class="secondary" href="./refresh.html">Check for update</a></section><p>JARVIS 2 · See Home for AI status</p>`
  if(kinds[page])return `<div class="actions"><button class="primary" data-new="${page}">${icon('plus')} New ${kinds[page]}</button>${page==='projects'?'<a href="#notes" class="secondary">Notes</a>':''}</div>
  <input type="search" aria-label="Search" placeholder="Search ${names[page].toLowerCase()}" id="filter"><div id="list"></div>`
  const [service,help,action,type]=studios[page]
@@ -305,6 +305,7 @@ render()
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js').then(reg=>{
   if(reg.waiting)notify('Close all JARVIS windows and reopen to update.')
+  navigator.serviceWorker.addEventListener('controllerchange',()=>notify('Update ready. Close JARVIS and reopen to load it.'))
   const worker=reg.installing
   worker?.addEventListener('statechange',()=>{
    if(worker.state==='installed'&&reg.active)notify('Close all JARVIS windows and reopen to update.')

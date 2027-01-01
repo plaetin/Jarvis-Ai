@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050609">
+<title>Update JARVIS</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 25%,#102e50,#050609 65%);color:#eef8ff;font:16px/1.5 system-ui}main{width:min(100%,460px);background:#0e1623;border:1px solid #304661;border-radius:24px;padding:25px}h1{font-size:25px;margin:0 0 10px}p{color:#b6c7dc}button,a{font:600 16px system-ui;border:1px solid #5176ab;background:#14395c;color:#f2f9ff;border-radius:13px;padding:13px 18px;display:block;text-align:center;text-decoration:none;width:100%;margin-top:12px}button:disabled{opacity:.55}small{color:#9eb5d2}
+</style>
+</head>
+<body><main>
+<h1>Update JARVIS</h1>
+<p>This refreshes the app files without deleting your saved projects, notes or chats.</p>
+<p id="status" role="status">Ready to check the latest version.</p>
+<button id="update">Update now</button>
+<a href="./#home">Open JARVIS</a>
+<small>Open this page in the same browser or installed web app you use for JARVIS.</small>
+</main>
+<script>
+const button=document.querySelector('#update'),status=document.querySelector('#status')
+function version(worker){
+ return new Promise(resolve=>{
+  if(!worker)return resolve('')
+  const channel=new MessageChannel()
+  const timeout=setTimeout(()=>{channel.port1.close();resolve('')},700)
+  channel.port1.onmessage=e=>{clearTimeout(timeout);channel.port1.close();resolve(e.data)}
+  try{worker.postMessage({type:'jarvis-shell-version'},[channel.port2])}catch{clearTimeout(timeout);resolve('')}
+ })
+}
+button.addEventListener('click',async()=>{
+ if(!('serviceWorker' in navigator)){status.textContent='Offline updates are not supported here. Open JARVIS normally.';return}
+ button.disabled=true;status.textContent='Downloading the latest app shell…'
+ try{
+  const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'})
+  await reg.update()
+  const end=Date.now()+25000
+  while(Date.now()<end){
+   if(await version(navigator.serviceWorker.controller)==='v6'||await version(reg.active)==='v6'){
+    status.textContent='Update ready. Tap Open JARVIS.';button.textContent='Check again';return
+   }
+   await new Promise(r=>setTimeout(r,500))
+  }
+  status.textContent='Update is taking longer than expected. Close every JARVIS window, reopen this page and try again.'
+ }catch{status.textContent='Could not update. Check your internet connection and try again.'}
+ finally{button.disabled=false}
+})
+</script>
+</body></html>
