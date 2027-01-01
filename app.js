@@ -72,18 +72,19 @@ function home(){
  return `<section class="hero"><div class="sky"><canvas aria-hidden="true"></canvas></div>
  <h1>Good ${hour<12?'morning':hour<18?'afternoon':'evening'}, <span>Colton</span></h1>
  <p>What would you like to work on?</p>
- <button class="command" data-command>${icon('assistant')} Search or enter a command…<b>${icon('arrow')}</b></button></section>
+ <button class="command" data-command>${icon('assistant')} Search, ask JARVIS or enter a command…<b>${icon('arrow')}</b></button></section>
  ${row('Quick actions','<a class="link" href="#more">View all</a>')}
  <div class="grid">${Object.entries({image:'Image Studio',video:'Video Studio',app:'App Builder',notes:'New note'}).map(([k,label])=>`<a class="tile" ${k==='notes'?'href="#notes" data-new="notes"':'href="#'+k+'"'} ${tint(k)}>${badge(k)}${label}</a>`).join('')}</div>
  ${row('Recent projects','<a class="link" href="#projects">View all</a>')}
  ${recent.length?recent.map(card).join(''):`<button class="item empty" data-new="projects">${badge('plus')}<span>Create your first project<small>Keep ideas and plans together</small></span>${icon('next')}</button>`}`
 }
 function section(){
+ if(page==='assistant')return chat.view()
  if(page==='more')return Object.keys(names).filter(k=>k!=='more').map(k=>link(k)).join('')
  if(page==='settings')return `<section class="panel"><h2>Appearance</h2><label><input type="checkbox" id="motion" ${state.motion?'checked':''}> Animate the orb</label><p>Respects Reduce Motion on your device.</p>
  <label><input type="checkbox" id="privateView" ${state.privateView?'checked':''}> Hide text previews</label><p>Show titles and dates without the contents of your drafts.</p></section>
  <section class="panel"><h2>Local storage</h2><p>Data stays in this browser or installed app. Clearing site data can erase it. Export a readable copy for safekeeping. There is no cloud sync or import.</p><button class="secondary" data-export>Export JSON</button></section>
- <p>JARVIS 1.0 · AI services disconnected</p>`
+ <p>JARVIS 2 · See Assistant for AI status</p>`
  if(kinds[page])return `<div class="actions"><button class="primary" data-new="${page}">${icon('plus')} New ${kinds[page]}</button>${page==='projects'?'<a href="#notes" class="secondary">Notes</a>':''}</div>
  <input type="search" aria-label="Search" placeholder="Search ${names[page].toLowerCase()}" id="filter"><div id="list"></div>`
  const [service,help,action,type]=studios[page]
@@ -105,6 +106,7 @@ function render(){
  const current=Object.hasOwn(tabs,page)?page:'more'
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<a href="#${k}" ${current===k?'aria-current="page"':''}>${icon(k)}${v}</a>`).join('')
  main.innerHTML=page==='home'?home():`<div class="row"><h1>${names[page]}</h1><button data-command class="secondary">Search</button></div>`+section()
+ chat.mount()
  if($('canvas'))stopOrb=animateOrb($('canvas'),state.motion)
  if($('#filter')){$('#filter').oninput=filter;filter()}
  if(unreadable)main.insertAdjacentHTML('afterbegin','<p class="warning" role="alert">Saved data could not be read. Saving is paused to protect your records. Check site storage and reopen JARVIS.</p>')
@@ -145,7 +147,13 @@ function edit(type,item){
  <small>Stored on this device</small><div role="alert" class="error"></div>
  <div class="actions">${item?'<button type="button" class="secondary danger" data-delete>Delete</button>':''}
  <button type="button" class="secondary" data-copy>Copy</button><button class="primary">Save ${kinds[type]}</button></div></form>`)
- const form=$('form')
+ const form=$('dialog form')
+ if(type==='prompts'&&item){
+  const ask=document.createElement('button')
+  ask.type='button';ask.className='secondary';ask.textContent='Ask JARVIS'
+  ask.onclick=()=>chat.open(form.elements.body.value)
+  form.querySelector('.actions').append(ask)
+ }
  hasChanges=()=>form.elements.title.value!==(item?.title||'')||form.elements.body.value!==(item?.body||'')
  form.oninput=()=>{$('.error').textContent='';$('[data-copy]').textContent='Copy'}
  function stale(){
@@ -182,7 +190,13 @@ function commands(){
   const q=field.value.trim().toLowerCase()
   const actions=Object.entries(kinds).filter(([,v])=>('new '+v).includes(q)).map(([k,v])=>`<button class="item" data-new="${k}">${badge('plus')}<span>New ${v}</span></button>`)
   const pages=Object.keys(names).filter(k=>names[k].toLowerCase().includes(q)).map(k=>link(k))
-  $('#results').innerHTML=[...actions,...pages,...state.items.filter(i=>matches(i,q)).map(card)].join('')||'<p class="panel">No local matches. AI chat is unavailable.</p>'
+  $('#results').innerHTML=[...actions,...pages,...state.items.filter(i=>matches(i,q)).map(card)].join('')
+  if(q){
+   const ask=document.createElement('button')
+   ask.className='item';ask.textContent='Ask JARVIS'
+   ask.onclick=()=>chat.open(field.value)
+   $('#results').append(ask)
+  }
  }
  field.oninput=search
  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#results .item')?.click()}}
@@ -212,8 +226,10 @@ $('#gear').innerHTML=icon('settings')
 render()
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js').then(reg=>{
+  if(reg.waiting)notify('Close all JARVIS windows and reopen to update.')
   const worker=reg.installing
   worker?.addEventListener('statechange',()=>{
+   if(worker.state==='installed'&&reg.active)notify('Close all JARVIS windows and reopen to update.')
    if(worker.state==='redundant'&&!reg.active)notify('Offline caching unavailable')
   })
  }).catch(()=>notify('Offline caching unavailable'))

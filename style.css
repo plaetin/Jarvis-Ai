@@ -98,3 +98,19 @@ dialog:has(#results) input{position:sticky;top:0;z-index:1}
  dialog[open]{animation:appear .17s ease-out}
  @keyframes appear{from{opacity:0}to{opacity:1}}
 }
+#chat{overflow-wrap:anywhere}
+#chat h2{margin:18px 0 0}
+#chat .actions{margin:8px 0}
+#chat button:disabled{opacity:.5}
+#chat .link{min-height:44px;margin:0;padding:8px 4px}
+#log{overflow:auto;overscroll-behavior:contain}
+.bubble{padding:14px 16px;margin:10px 6% 10px 0;border-radius:18px;background:#121821;white-space:pre-wrap;line-height:1.55}
+.bubble.user{background:#11284a;margin:10px 0 10px 10%}
+.bubble small{display:block;color:#84c5ff;margin-bottom:4px}
+.bubble pre{overflow:auto;background:#060913;padding:10px;border-radius:10px}
+#composer{scroll-margin-bottom:92px}
+#composer textarea{min-height:76px;max-height:26dvh}
+#thinking{color:#87cfff}
+#pair{margin:12px 0}
+#chat .row .item{width:auto}
+.status:not(.connected):before{background:#a1acc1;box-shadow:none}
